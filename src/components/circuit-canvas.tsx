@@ -1,6 +1,6 @@
 "use client";
 
-import { PointerEvent as ReactPointerEvent, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
+import { forwardRef, PointerEvent as ReactPointerEvent, useImperativeHandle, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
 import { BoardArtwork, boardPins, Circuit, CircuitComponent, orthogonalRoute, pinPosition, PinSide, Point, projectPointToWire } from "@/lib/dsl";
 
 type Drag =
@@ -10,21 +10,25 @@ type Drag =
 
 const DEFAULT_VIEW = { x: 0, y: 0, width: 840, height: 520 };
 
-export function CircuitCanvas({
-  circuit,
-  error,
-  interactive = true,
-  onMoveComponent,
-  onMoveAnchor,
-  onAddAnchor,
-}: {
+export type CircuitCanvasHandle = {
+  fitToView: () => void;
+};
+
+export const CircuitCanvas = forwardRef<CircuitCanvasHandle, {
   circuit: Circuit;
   error?: string;
   interactive?: boolean;
   onMoveComponent: (id: string, x: number, y: number) => void;
   onMoveAnchor: (wireIndex: number, anchorIndex: number, point: Point) => void;
   onAddAnchor: (wireIndex: number, anchorIndex: number, point: Point) => void;
-}) {
+}>(function CircuitCanvas({
+  circuit,
+  error,
+  interactive = true,
+  onMoveComponent,
+  onMoveAnchor,
+  onAddAnchor,
+}, ref) {
   const byId = new Map(circuit.components.map((component) => [component.id, component]));
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -127,6 +131,50 @@ export function CircuitCanvas({
     event.preventDefault();
     zoomAt(Math.exp(event.deltaY * 0.002), canvasPoint(event));
   }
+
+  function fitToView() {
+    if (!circuit.components.length) {
+      setView(DEFAULT_VIEW);
+      return;
+    }
+
+    const points: Point[] = circuit.components.flatMap((component) => [
+      [component.x, component.y],
+      [component.x + component.width, component.y + component.height],
+    ]);
+    for (const wire of circuit.wires) {
+      const from = byId.get(wire.from.componentId);
+      const to = byId.get(wire.to.componentId);
+      if (from && to) points.push(...orthogonalRoute(from, wire.from.pin, to, wire.to.pin, wire.anchors));
+    }
+
+    const xs = points.map((point) => point[0]);
+    const ys = points.map((point) => point[1]);
+    const padding = 55;
+    const minX = Math.min(...xs) - padding;
+    const maxX = Math.max(...xs) + padding;
+    const minY = Math.min(...ys) - padding;
+    const maxY = Math.max(...ys) + padding;
+    let width = Math.max(120, maxX - minX);
+    let height = Math.max(100, maxY - minY);
+    const svg = svgRef.current;
+    const aspect = svg?.clientWidth && svg.clientHeight
+      ? svg.clientWidth / svg.clientHeight
+      : DEFAULT_VIEW.width / DEFAULT_VIEW.height;
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    if (width / height > aspect) height = width / aspect;
+    else width = height * aspect;
+    setView({
+      x: centerX - width / 2,
+      y: centerY - height / 2,
+      width,
+      height,
+    });
+  }
+
+  useImperativeHandle(ref, () => ({ fitToView }));
 
   const zoomPercent = Math.round((DEFAULT_VIEW.width / view.width) * 100);
 
@@ -231,7 +279,7 @@ export function CircuitCanvas({
       {error && <div className="canvas-error"><b>DSL error</b><span>{error}</span></div>}
     </div>
   );
-}
+});
 
 function ComponentDrawing({
   component: c,

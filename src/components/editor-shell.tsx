@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircuitCanvas } from "@/components/circuit-canvas";
+import { CircuitCanvas, CircuitCanvasHandle } from "@/components/circuit-canvas";
 import { CodeEditor, EditorTheme } from "@/components/code-editor";
 import { Logo } from "@/components/auth-card";
 import { addWireAnchor, Circuit, interpretProgressive, Point, setComponentPosition, setWireAnchor } from "@/lib/dsl";
@@ -51,6 +51,7 @@ export function EditorShell() {
   const [editorTheme, setEditorTheme] = useState<EditorTheme>("contrast");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "unsaved">("saved");
   const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const canvasRef = useRef<CircuitCanvasHandle>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -755,9 +756,10 @@ preview.y = 170`;
           <section className="design-panel">
             <div className="panel-head">
               <div><span className="status-dot" /><b>DESIGN</b><span className="item-count">{parsed.circuit.components.length} COMPONENTS</span><span className="wire-hint">DOUBLE-CLICK WIRE TO ADD NODE</span></div>
-              <div className="panel-tools"><button title="Fit to view">⌗</button><button title="Export SVG">⇩</button><button onClick={() => togglePanel("design")} title="Hide design">×</button></div>
+               <div className="panel-tools"><button onClick={() => canvasRef.current?.fitToView()} title="Fit to view" aria-label="Fit circuit to view">⌗</button><button title="Export SVG">⇩</button><button onClick={() => togglePanel("design")} title="Hide design">×</button></div>
             </div>
-            <CircuitCanvas
+             <CircuitCanvas
+               ref={canvasRef}
               key={`${diagram.id}-${activeFile}`}
               circuit={parsed.circuit}
               error={parsed.error}
