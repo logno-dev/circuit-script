@@ -7,15 +7,15 @@ A small local-first wiring layout editor with a JavaScript-like DSL, SVG design 
 Requires Node.js 22.5 or newer (the app uses Node's built-in SQLite module).
 
 ```bash
-npm install
+pnpm install
 cp .env.example .env.local
-npm run dev
+pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). A fresh database opens the first-user setup flow. If port 3000 is already occupied:
 
 ```bash
-npm run dev -- -p 3107
+pnpm dev -- -p 3107
 ```
 
 The database is created at `data/circuit-script.db`.
@@ -251,6 +251,6 @@ component collections.
 ## Checks
 
 ```bash
-npm run lint
-npm run build
+pnpm lint
+pnpm build
 ```
