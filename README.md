@@ -103,8 +103,14 @@ The design viewport and DSL source stay synchronized:
 - Drag a component to update its `x` and `y` properties.
 - Connected wires follow and reroute while the component moves.
 - Drag a visible wire anchor to update its coordinate in the `anchors` array.
+- Double-click a wire segment to create an anchor at that exact point.
 - Hold Ctrl/⌘ and use the mouse wheel to zoom around the pointer.
 - Drag empty canvas space to pan the viewport.
+
+The live viewport uses progressive interpretation: invalid statements are
+reported and skipped while independent valid components and connections
+continue rendering. Strict validation is still used for saved AI output and
+reusable component definitions.
 
 Wire anchors are shown as small outlined circles. Automatic elbows are not
 stored as anchors; add an anchor in the DSL when a bend needs direct control.

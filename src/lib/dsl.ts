@@ -1,4 +1,5 @@
 import { parse } from "acorn";
+import { parse as parseLoose } from "acorn-loose";
 
 export type Point = [number, number];
 export type ComponentKind = "Board" | "LED" | "Resistor" | "Switch" | "Battery" | "Ground";
@@ -51,8 +52,11 @@ export type Wire = {
   color: string;
   anchors: Point[];
   anchorRange?: [number, number];
+  optionsRange?: [number, number];
+  callRange: [number, number];
 };
 export type Circuit = { components: CircuitComponent[]; wires: Wire[] };
+export type DslError = { line: number; message: string };
 
 const kinds = new Set<ComponentKind>(["Board", "LED", "Resistor", "Switch", "Battery", "Ground"]);
 const editable = new Set(["label", "x", "y", "width", "height", "rotation", "color", "pins", "artwork"]);
@@ -67,13 +71,17 @@ const defaults: Record<ComponentKind, Omit<CircuitComponent, "id" | "kind">> = {
 };
 
 // Acorn's AST is deliberately narrowed at runtime; unsupported JavaScript is rejected.
-export function interpret(source: string, libraries: ComponentLibrary[] = []): Circuit {
+function runInterpreter(source: string, libraries: ComponentLibrary[], tolerant: boolean) {
+  const parsedProgram = tolerant
+    ? parseLoose(source, { ecmaVersion: "latest", sourceType: "module", locations: true })
+    : parse(source, { ecmaVersion: "latest", sourceType: "module", locations: true });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const program = parse(source, { ecmaVersion: "latest", sourceType: "module" }) as any;
+  const program: any = parsedProgram;
   const components: CircuitComponent[] = [];
   const wires: Wire[] = [];
+  const errors: DslError[] = [];
   const scope = new Map<string, unknown>();
-  const availableLibraries = new Map(libraries.map((library) => [library.name, parseComponentFile(library.source)]));
+  const availableLibraries = new Map(libraries.map((library) => [library.name, library.source]));
   const importedComponents = new Map<string, Partial<CircuitComponent>>();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -138,17 +146,30 @@ export function interpret(source: string, libraries: ComponentLibrary[] = []): C
       const anchorRange: [number, number] | undefined = anchorsProperty?.value
         ? [anchorsProperty.value.start, anchorsProperty.value.end]
         : undefined;
-      wires.push({ from, to, color: options.color ?? "#222222", anchors: options.anchors ?? [], anchorRange });
+      const optionsRange: [number, number] | undefined = optionsNode
+        ? [optionsNode.start, optionsNode.end]
+        : undefined;
+      wires.push({
+        from,
+        to,
+        color: options.color ?? "#222222",
+        anchors: options.anchors ?? [],
+        anchorRange,
+        optionsRange,
+        callRange: [node.start, node.end],
+      });
       return undefined;
     }
     throw new Error(`Unsupported expression: ${node.type}`);
   };
 
   for (const statement of program.body) {
+    try {
     if (statement.type === "ImportDeclaration") {
       const libraryName = String(statement.source.value);
-      const definitions = availableLibraries.get(libraryName);
-      if (!definitions) throw new Error(`Component file "${libraryName}" was not found`);
+      const librarySource = availableLibraries.get(libraryName);
+      if (!librarySource) throw new Error(`Component file "${libraryName}" was not found`);
+      const definitions = parseComponentFile(librarySource);
       for (const specifier of statement.specifiers) {
         if (specifier.type !== "ImportSpecifier") throw new Error("Use named imports for component files");
         const importedName = specifier.imported.name ?? specifier.imported.value;
@@ -182,8 +203,23 @@ export function interpret(source: string, libraries: ComponentLibrary[] = []): C
       continue;
     }
     throw new Error(`Unsupported statement: ${statement.type}`);
+    } catch (error) {
+      if (!tolerant) throw error;
+      errors.push({
+        line: statement.loc?.start.line ?? 1,
+        message: error instanceof Error ? error.message : "Invalid DSL statement",
+      });
+    }
   }
-  return { components, wires };
+  return { circuit: { components, wires } satisfies Circuit, errors };
+}
+
+export function interpret(source: string, libraries: ComponentLibrary[] = []): Circuit {
+  return runInterpreter(source, libraries, false).circuit;
+}
+
+export function interpretProgressive(source: string, libraries: ComponentLibrary[] = []) {
+  return runInterpreter(source, libraries, true);
 }
 
 export function pinPosition(component: CircuitComponent, pin: string): Point {
@@ -307,6 +343,86 @@ export function setWireAnchor(source: string, wire: Wire, anchorIndex: number, p
     : anchor);
   const [start, end] = wire.anchorRange;
   return `${source.slice(0, start)}${JSON.stringify(anchors)}${source.slice(end)}`;
+}
+
+export function addWireAnchor(source: string, wire: Wire, anchorIndex: number, point: Point) {
+  const anchors = [...wire.anchors];
+  anchors.splice(anchorIndex, 0, [Math.round(point[0]), Math.round(point[1])]);
+  const serialized = JSON.stringify(anchors);
+  if (wire.anchorRange) {
+    const [start, end] = wire.anchorRange;
+    return `${source.slice(0, start)}${serialized}${source.slice(end)}`;
+  }
+  if (wire.optionsRange && source[wire.optionsRange[0]] === "{") {
+    const [start, end] = wire.optionsRange;
+    const body = source.slice(start + 1, end - 1).trim();
+    const insertion = `${body ? ", " : ""}anchors: ${serialized}`;
+    return `${source.slice(0, end - 1)}${insertion}${source.slice(end - 1)}`;
+  }
+  if (!wire.optionsRange) {
+    const insertAt = wire.callRange[1] - 1;
+    return `${source.slice(0, insertAt)}, { anchors: ${serialized} }${source.slice(insertAt)}`;
+  }
+  return source;
+}
+
+export function projectPointToWire(
+  from: CircuitComponent,
+  fromPin: string,
+  to: CircuitComponent,
+  toPin: string,
+  anchors: Point[],
+  pointer: Point,
+) {
+  const route = orthogonalRoute(from, fromPin, to, toPin, anchors);
+  const closest = closestPointOnRoute(route, pointer);
+  const anchorDistances = anchors.map((anchor) => distanceAlongRoute(route, anchor));
+  return {
+    point: [Math.round(closest.point[0]), Math.round(closest.point[1])] satisfies Point,
+    anchorIndex: anchorDistances.filter((distance) => distance <= closest.distance).length,
+  };
+}
+
+function closestPointOnRoute(route: Point[], pointer: Point) {
+  let best = { point: route[0], distance: 0, squaredDistance: Number.POSITIVE_INFINITY };
+  let traveled = 0;
+  for (let index = 0; index < route.length - 1; index++) {
+    const start = route[index];
+    const end = route[index + 1];
+    const horizontal = start[1] === end[1];
+    const point: Point = horizontal
+      ? [Math.max(Math.min(pointer[0], Math.max(start[0], end[0])), Math.min(start[0], end[0])), start[1]]
+      : [start[0], Math.max(Math.min(pointer[1], Math.max(start[1], end[1])), Math.min(start[1], end[1]))];
+    const squaredDistance = (pointer[0] - point[0]) ** 2 + (pointer[1] - point[1]) ** 2;
+    if (squaredDistance < best.squaredDistance) {
+      best = {
+        point,
+        distance: traveled + Math.abs(point[0] - start[0]) + Math.abs(point[1] - start[1]),
+        squaredDistance,
+      };
+    }
+    traveled += Math.abs(end[0] - start[0]) + Math.abs(end[1] - start[1]);
+  }
+  return best;
+}
+
+function distanceAlongRoute(route: Point[], point: Point) {
+  let traveled = 0;
+  for (let index = 0; index < route.length - 1; index++) {
+    const start = route[index];
+    const end = route[index + 1];
+    const onHorizontal = start[1] === end[1] && point[1] === start[1] && between(point[0], start[0], end[0]);
+    const onVertical = start[0] === end[0] && point[0] === start[0] && between(point[1], start[1], end[1]);
+    if (onHorizontal || onVertical) {
+      return traveled + Math.abs(point[0] - start[0]) + Math.abs(point[1] - start[1]);
+    }
+    traveled += Math.abs(end[0] - start[0]) + Math.abs(end[1] - start[1]);
+  }
+  return traveled;
+}
+
+function between(value: number, start: number, end: number) {
+  return value >= Math.min(start, end) && value <= Math.max(start, end);
 }
 
 export function boardPins(component: CircuitComponent) {

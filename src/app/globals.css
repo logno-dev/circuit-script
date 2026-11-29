@@ -176,6 +176,7 @@ button { color: inherit; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #a8aaa2; }
 .status-dot.accent { background: var(--accent); }
 .item-count { margin-left: 7px; color: #979991; font-size: 8px; }
+.wire-hint { margin-left: 5px; color: #a0a29a; font-size: 7px; font-weight: 500; }
 .panel-tools { height: 100%; }
 .panel-tools button {
   min-width: 28px;
@@ -217,6 +218,7 @@ button { color: inherit; }
 .component-hitbox { pointer-events: all; }
 .wire-anchor { cursor: move; transition: r .12s; }
 .wire-anchor:hover { r: 8px; }
+.wire-hit-path { cursor: crosshair; pointer-events: stroke; }
 .component-label { fill: #20211f; font: 600 10px var(--font-mono); letter-spacing: .08em; }
 .pin-label { fill: #30312e; font: 500 8px var(--font-mono); }
 .chip-label { fill: #20211f; font: 600 7px var(--font-mono); letter-spacing: .03em; }
@@ -251,6 +253,7 @@ button { color: inherit; }
   color: #873d32;
   font: 10px var(--font-mono);
 }
+.canvas-error span { max-height: 70px; overflow: auto; white-space: pre-line; }
 
 .code-editor { min-height: 0; flex: 1; }
 .code-editor > .cm-editor { height: 100%; }
@@ -777,6 +780,7 @@ button { color: inherit; }
   .topbar { grid-template-columns: auto 1fr; }
   .document-title { display: none; }
   .top-actions button span, .top-actions .top-action-link span { display: none; }
+  .wire-hint { display: none; }
   .workspace.split { grid-template-columns: 1fr; grid-template-rows: 50% 50%; }
   .workspace.split .code-panel { grid-column: 1; grid-row: 1; }
   .workspace.split .design-panel { grid-column: 1; grid-row: 2; }

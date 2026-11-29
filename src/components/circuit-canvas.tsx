@@ -1,7 +1,7 @@
 "use client";
 
 import { PointerEvent as ReactPointerEvent, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
-import { BoardArtwork, boardPins, Circuit, CircuitComponent, orthogonalRoute, pinPosition, PinSide, Point } from "@/lib/dsl";
+import { BoardArtwork, boardPins, Circuit, CircuitComponent, orthogonalRoute, pinPosition, PinSide, Point, projectPointToWire } from "@/lib/dsl";
 
 type Drag =
   | { type: "component"; id: string; offset: Point }
@@ -16,12 +16,14 @@ export function CircuitCanvas({
   interactive = true,
   onMoveComponent,
   onMoveAnchor,
+  onAddAnchor,
 }: {
   circuit: Circuit;
   error?: string;
   interactive?: boolean;
   onMoveComponent: (id: string, x: number, y: number) => void;
   onMoveAnchor: (wireIndex: number, anchorIndex: number, point: Point) => void;
+  onAddAnchor: (wireIndex: number, anchorIndex: number, point: Point) => void;
 }) {
   const byId = new Map(circuit.components.map((component) => [component.id, component]));
   const svgRef = useRef<SVGSVGElement>(null);
@@ -172,6 +174,30 @@ export function CircuitCanvas({
               <g key={index}>
                 <polyline points={points.map((point) => point.join(",")).join(" ")} fill="none" stroke="white" strokeWidth="7" strokeLinejoin="round" />
                 <polyline points={points.map((point) => point.join(",")).join(" ")} fill="none" stroke={wire.color} strokeWidth="3" strokeLinejoin="round" />
+                {interactive && (
+                  <polyline
+                    className="wire-hit-path"
+                    points={points.map((point) => point.join(",")).join(" ")}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth="14"
+                    onDoubleClick={(event) => {
+                      const projected = projectPointToWire(
+                        fromComponent,
+                        wire.from.pin,
+                        toComponent,
+                        wire.to.pin,
+                        wire.anchors,
+                        canvasPoint(event),
+                      );
+                      onAddAnchor(index, projected.anchorIndex, projected.point);
+                      event.stopPropagation();
+                      event.preventDefault();
+                    }}
+                  >
+                    <title>Double-click to add a wire anchor</title>
+                  </polyline>
+                )}
                 {wire.anchors.map((point, anchorIndex) => (
                   <circle
                     key={anchorIndex}

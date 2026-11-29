@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CircuitCanvas } from "@/components/circuit-canvas";
 import { CodeEditor, EditorTheme } from "@/components/code-editor";
 import { Logo } from "@/components/auth-card";
-import { Circuit, interpret, Point, setComponentPosition, setWireAnchor } from "@/lib/dsl";
+import { addWireAnchor, Circuit, interpretProgressive, Point, setComponentPosition, setWireAnchor } from "@/lib/dsl";
 
 type Diagram = { id: number; title: string; source: string; updated_at: string };
 type ComponentFile = { id: number; name: string; source: string; updated_at: string };
@@ -86,9 +86,17 @@ export function EditorShell() {
 const preview = new ${symbol}()
 preview.x = 305
 preview.y = 170`;
-        return { circuit: interpret(previewSource, files), error: "" };
+        const result = interpretProgressive(previewSource, files);
+        return {
+          circuit: result.circuit,
+          error: result.errors.map((item) => `Line ${item.line}: ${item.message}`).join("\n"),
+        };
       }
-      return { circuit: interpret(diagram.source, files), error: "" };
+      const result = interpretProgressive(diagram.source, files);
+      return {
+        circuit: result.circuit,
+        error: result.errors.map((item) => `Line ${item.line}: ${item.message}`).join("\n"),
+      };
     } catch (error) {
       return { circuit: { components: [], wires: [] } satisfies Circuit, error: error instanceof Error ? error.message : "Could not parse source" };
     }
@@ -145,6 +153,13 @@ preview.y = 170`;
     const wire = parsed.circuit.wires[wireIndex];
     if (!wire) return;
     updateDiagram({ ...diagram, source: setWireAnchor(diagram.source, wire, anchorIndex, point) });
+  }
+
+  function insertAnchor(wireIndex: number, anchorIndex: number, point: Point) {
+    if (!diagram || activeFile !== "layout") return;
+    const wire = parsed.circuit.wires[wireIndex];
+    if (!wire) return;
+    updateDiagram({ ...diagram, source: addWireAnchor(diagram.source, wire, anchorIndex, point) });
   }
 
   async function createComponentFile(requestedName: string) {
@@ -715,7 +730,7 @@ preview.y = 170`;
         {showDesign && (
           <section className="design-panel">
             <div className="panel-head">
-              <div><span className="status-dot" /><b>DESIGN</b><span className="item-count">{parsed.circuit.components.length} COMPONENTS</span></div>
+              <div><span className="status-dot" /><b>DESIGN</b><span className="item-count">{parsed.circuit.components.length} COMPONENTS</span><span className="wire-hint">DOUBLE-CLICK WIRE TO ADD NODE</span></div>
               <div className="panel-tools"><button title="Fit to view">⌗</button><button title="Export SVG">⇩</button><button onClick={() => togglePanel("design")} title="Hide design">×</button></div>
             </div>
             <CircuitCanvas
@@ -725,6 +740,7 @@ preview.y = 170`;
               interactive={activeFile === "layout"}
               onMoveComponent={moveComponent}
               onMoveAnchor={moveAnchor}
+              onAddAnchor={insertAnchor}
             />
           </section>
         )}

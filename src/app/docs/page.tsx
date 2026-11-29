@@ -177,10 +177,12 @@ export default function DocsPage() {
               <li>Drag a project component to update its <code>x</code> and <code>y</code> properties.</li>
               <li>Connected wires reroute as components move.</li>
               <li>Drag outlined wire anchors to update the corresponding coordinate.</li>
+              <li>Double-click an existing wire segment to insert a new anchor at that exact location.</li>
               <li>Hold <code>Ctrl</code> or <code>⌘</code> and use the mouse wheel to zoom around the pointer.</li>
               <li>Drag empty canvas space to pan the viewport.</li>
               <li>Component files show a centered, non-draggable preview.</li>
               <li>Text and viewport edits are synchronized and autosaved.</li>
+              <li>Invalid DSL statements are reported and skipped while other valid statements continue rendering.</li>
             </ul>
           </DocSection>
 
