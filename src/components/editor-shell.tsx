@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CircuitCanvas } from "@/components/circuit-canvas";
-import { CodeEditor } from "@/components/code-editor";
+import { CodeEditor, EditorTheme } from "@/components/code-editor";
 import { Logo } from "@/components/auth-card";
 import { Circuit, interpret, Point, setComponentPosition, setWireAnchor } from "@/lib/dsl";
 
@@ -42,6 +42,7 @@ export function EditorShell() {
   const [catalogBusy, setCatalogBusy] = useState("");
   const [catalogError, setCatalogError] = useState("");
   const [vimMode, setVimMode] = useState(true);
+  const [editorTheme, setEditorTheme] = useState<EditorTheme>("contrast");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "unsaved">("saved");
   const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const router = useRouter();
@@ -491,9 +492,11 @@ preview.y = 170`;
         <div className="brand"><Logo /><span>CIRCUIT SCRIPT</span></div>
         <div className="document-title">
           <input
-            value={diagram.title}
-            aria-label="Diagram title"
+            value={selectedComponentFile ? `${selectedComponentFile.name}.js` : diagram.title}
+            aria-label={selectedComponentFile ? "Component file name" : "Project file title"}
+            readOnly={Boolean(selectedComponentFile)}
             onChange={(event) => {
+              if (selectedComponentFile) return;
               const title = event.target.value;
               updateDiagram({ ...diagram, title });
             }}
@@ -519,7 +522,7 @@ preview.y = 170`;
               {diagrams.map((project) => (
                 <div className={`file-row ${activeFile === "layout" && project.id === diagram.id ? "active" : ""}`} key={project.id}>
                   <button className="file-name" onClick={() => openProject(project)} title={project.title}><span>◇</span>{project.title}</button>
-                  <button className="file-action danger" onClick={() => deleteProject(project)} title="Delete project">×</button>
+                  <button className="file-action danger" onClick={() => deleteProject(project)} title="Delete project" aria-label={`Delete ${project.title}`}><DeleteIcon /></button>
                 </div>
               ))}
             </FileSection>
@@ -530,7 +533,7 @@ preview.y = 170`;
                 <div className={`file-row ${activeFile === file.id ? "active" : ""}`} key={file.id}>
                   <button className="file-name" onClick={() => openComponent(file)} title={file.name}><span>▱</span>{file.name}.js</button>
                   <button className="file-action import" onClick={() => importComponent(file)} title="Import into active project">↳</button>
-                  <button className="file-action danger" onClick={() => deleteComponentFile(file)} title="Delete component">×</button>
+                  <button className="file-action danger" onClick={() => deleteComponentFile(file)} title="Delete component" aria-label={`Delete ${file.name}`}><DeleteIcon /></button>
                 </div>
               ))}
             </FileSection>
@@ -729,10 +732,37 @@ preview.y = 170`;
           <section className="code-panel">
             <div className="panel-head dark">
               <div><span className="status-dot accent" /><b>{selectedComponentFile ? `COMPONENTS/${selectedComponentFile.name}.JS` : `${diagram.title}/LAYOUT.JS`}</b></div>
-              <div className="panel-tools"><button className={vimMode ? "vim-on" : ""} onClick={() => setVimMode(!vimMode)}>VIM {vimMode ? "ON" : "OFF"}</button><button title="Copy source" onClick={() => navigator.clipboard.writeText(activeSource)}>□</button><button onClick={() => togglePanel("code")} title="Hide code">×</button></div>
+              <div className="panel-tools">
+                <select className="editor-theme-select" value={editorTheme} onChange={(event) => setEditorTheme(event.target.value as EditorTheme)} aria-label="Code editor theme">
+                  <optgroup label="Circuit Script">
+                    <option value="contrast">High Contrast</option>
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                  </optgroup>
+                  <optgroup label="GitHub">
+                    <option value="github-dark">GitHub Dark</option>
+                    <option value="github-light">GitHub Light</option>
+                  </optgroup>
+                  <optgroup label="Popular">
+                    <option value="kanagawa">Kanagawa</option>
+                    <option value="catppuccin-mocha">Catppuccin Mocha</option>
+                    <option value="catppuccin-latte">Catppuccin Latte</option>
+                    <option value="one-dark">One Dark</option>
+                    <option value="dracula">Dracula</option>
+                    <option value="tokyo-night">Tokyo Night</option>
+                    <option value="nord">Nord</option>
+                    <option value="vscode-dark">VS Code Dark</option>
+                    <option value="solarized-dark">Solarized Dark</option>
+                    <option value="solarized-light">Solarized Light</option>
+                  </optgroup>
+                </select>
+                <button className={vimMode ? "vim-on" : ""} onClick={() => setVimMode(!vimMode)}>VIM {vimMode ? "ON" : "OFF"}</button>
+                <button title="Copy source" onClick={() => navigator.clipboard.writeText(activeSource)}>□</button>
+                <button onClick={() => togglePanel("code")} title="Hide code">×</button>
+              </div>
             </div>
-            <CodeEditor value={activeSource} vimMode={vimMode} onChange={changeSource} />
-            <footer className="editor-status"><span>{parsed.error ? "● ERROR" : "● READY"}</span><span>JavaScript DSL&nbsp;&nbsp; UTF-8&nbsp;&nbsp; LF</span></footer>
+            <CodeEditor value={activeSource} vimMode={vimMode} theme={editorTheme} libraries={files} onChange={changeSource} />
+            <footer className="editor-status"><span>{parsed.error ? "● ERROR" : "● READY"}</span><span>Ctrl-Space: autocomplete&nbsp;&nbsp; JavaScript DSL&nbsp;&nbsp; UTF-8&nbsp;&nbsp; LF</span></footer>
           </section>
         )}
       </div>
@@ -752,6 +782,7 @@ function FileSection({ title, onAdd, children }: { title: string; onAdd: () => v
 function DesignIcon() { return <svg viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="12" rx="1" /><path d="M7 3v12" /></svg>; }
 function CodeIcon() { return <svg viewBox="0 0 18 18"><path d="M6.5 4L2 9l4.5 5M11.5 4L16 9l-4.5 5" /></svg>; }
 function FilesIcon() { return <svg viewBox="0 0 18 18"><path d="M2.5 5.5h5l1.5 2h6.5v7h-13zM2.5 5.5v-2h5l1.5 2" /></svg>; }
+function DeleteIcon() { return <svg viewBox="0 0 18 18"><path d="M4.5 5.5h9M7 5.5v-2h4v2M6 7.5v6M9 7.5v6M12 7.5v6M5 5.5l.7 10h6.6l.7-10" /></svg>; }
 function AiIcon() { return <svg viewBox="0 0 18 18"><path d="M9 2.5l1.2 4.3L14.5 8l-4.3 1.2L9 13.5 7.8 9.2 3.5 8l4.3-1.2zM14 12l.5 1.5L16 14l-1.5.5L14 16l-.5-1.5L12 14l1.5-.5z" /></svg>; }
 function DocsIcon() { return <svg viewBox="0 0 18 18"><path d="M3 3.5h4.5A2.5 2.5 0 0110 6v8.5H5.5A2.5 2.5 0 003 15zM15 3.5h-2.5A2.5 2.5 0 0010 6v8.5h2.5A2.5 2.5 0 0115 15z" /></svg>; }
 function SignOutIcon() { return <svg viewBox="0 0 18 18"><path d="M7 3H3v12h4M11 6l3 3-3 3M6 9h8" /></svg>; }

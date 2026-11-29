@@ -146,7 +146,7 @@ export default function DocsPage() {
             <CodeBlock code={boardDefinition} />
             <h3>Import into a project</h3>
             <CodeBlock code={importExample} />
-            <p className="docs-small">The import path is the component file name without <code>.js</code>. The Files menu’s <b>↳</b> action inserts this import automatically.</p>
+            <p className="docs-small">The import path is the component file name without <code>.js</code>. The Files menu’s <b>↳</b> action inserts this import automatically. Type <code>import</code> or press <code>Ctrl+Space</code> to select from valid component imports.</p>
           </DocSection>
 
           <DocSection id="artwork" number="06" title="Board artwork">

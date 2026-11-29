@@ -214,6 +214,10 @@ its definition. The `↳` action beside a component inserts its named import int
 the active project and returns to `layout.js`. At least one project is always
 kept in the workspace.
 
+CodeMirror also provides DSL-aware completion. Type `import` or press
+`Ctrl+Space` to complete reusable component imports, exported symbols, import
+paths, constructors, connection snippets, and common properties.
+
 ## OpenAI generation
 
 Configure the OpenAI API key and model from the profile menu. The top-bar

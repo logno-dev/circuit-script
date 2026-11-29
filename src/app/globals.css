@@ -80,6 +80,8 @@ button { color: inherit; }
 }
 
 .document-title input:focus { background: white; border-color: var(--line); }
+.document-title input:read-only { color: #646760; cursor: default; }
+.document-title input:read-only:focus { border-color: transparent; background: transparent; box-shadow: none; }
 .save-state { width: 62px; color: #777a70; font: 500 10px var(--font-mono); }
 .save-state.unsaved { color: #b06f32; }
 .save-state.saving { color: #777a70; }
@@ -186,6 +188,22 @@ button { color: inherit; }
   cursor: pointer;
   font: 500 11px var(--font-mono);
 }
+.editor-theme-select {
+  height: 25px;
+  width: 138px;
+  max-width: 138px;
+  padding: 0 22px 0 7px;
+  border: 1px solid #454740;
+  border-radius: 2px;
+  outline: none;
+  background: #191a18;
+  color: #c8cac1;
+  cursor: pointer;
+  font: 500 8px var(--font-mono);
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+.editor-theme-select:focus { border-color: #81857b; }
 .panel-tools button:hover { border-color: #c9cac4; background: #fff; }
 .dark .panel-tools button:hover { border-color: #454740; background: #2a2b27; }
 .dark .panel-tools .vim-on { color: #a8bfbc; }
@@ -563,9 +581,10 @@ button { color: inherit; }
   color: #7e8178;
   cursor: pointer;
   font: 12px var(--font-mono);
-  opacity: 0;
+  opacity: .55;
 }
-.file-row:hover .file-action, .file-row.active .file-action { opacity: 1; }
+.file-row:hover .file-action, .file-row.active .file-action, .file-action:focus-visible { opacity: 1; }
+.file-action svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.35; }
 .file-action.import:hover { color: #b4c6c3; }
 .file-action.danger:hover { color: #ef806e; }
 .empty-files { margin: 4px 6px; color: #62645e; font-style: italic; }
