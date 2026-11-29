@@ -1,0 +1,363 @@
+import { parse } from "acorn";
+
+export type Point = [number, number];
+export type ComponentKind = "Board" | "LED" | "Resistor" | "Switch" | "Battery" | "Ground";
+export type PinSide = "top" | "right" | "bottom" | "left";
+export type PinLayout = string[] | Partial<Record<PinSide, string[]>>;
+export type ComponentLibrary = { name: string; source: string };
+export type BoardArtwork =
+  | {
+      type: "connector";
+      connector?: "usb-c" | "usb-a" | "barrel" | "generic";
+      side: PinSide;
+      position: number;
+      label?: string;
+      width?: number;
+    }
+  | {
+      type: "chip";
+      x: number;
+      y: number;
+      width?: number;
+      height?: number;
+      label: string;
+      package?: "dip" | "qfn";
+      pins?: number;
+    }
+  | {
+      type: "label";
+      x: number;
+      y: number;
+      text: string;
+    };
+export type CircuitComponent = {
+  id: string;
+  variable?: string;
+  kind: ComponentKind;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  color?: string;
+  pins?: PinLayout;
+  artwork?: BoardArtwork[];
+};
+export type PinRef = { componentId: string; pin: string };
+export type Wire = {
+  from: PinRef;
+  to: PinRef;
+  color: string;
+  anchors: Point[];
+  anchorRange?: [number, number];
+};
+export type Circuit = { components: CircuitComponent[]; wires: Wire[] };
+
+const kinds = new Set<ComponentKind>(["Board", "LED", "Resistor", "Switch", "Battery", "Ground"]);
+const editable = new Set(["label", "x", "y", "width", "height", "rotation", "color", "pins", "artwork"]);
+
+const defaults: Record<ComponentKind, Omit<CircuitComponent, "id" | "kind">> = {
+  Board: { label: "BOARD", x: 100, y: 100, width: 220, height: 180, rotation: 0, pins: ["5V", "GND", "D9"] },
+  LED: { label: "LED", x: 500, y: 100, width: 64, height: 64, rotation: 0, color: "#222222" },
+  Resistor: { label: "1 kΩ", x: 380, y: 180, width: 110, height: 36, rotation: 0 },
+  Switch: { label: "SWITCH", x: 450, y: 280, width: 90, height: 48, rotation: 0 },
+  Battery: { label: "9V", x: 100, y: 360, width: 75, height: 90, rotation: 0 },
+  Ground: { label: "GND", x: 550, y: 380, width: 50, height: 50, rotation: 0 },
+};
+
+// Acorn's AST is deliberately narrowed at runtime; unsupported JavaScript is rejected.
+export function interpret(source: string, libraries: ComponentLibrary[] = []): Circuit {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const program = parse(source, { ecmaVersion: "latest", sourceType: "module" }) as any;
+  const components: CircuitComponent[] = [];
+  const wires: Wire[] = [];
+  const scope = new Map<string, unknown>();
+  const availableLibraries = new Map(libraries.map((library) => [library.name, parseComponentFile(library.source)]));
+  const importedComponents = new Map<string, Partial<CircuitComponent>>();
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const value = (node: any): unknown => {
+    if (!node) return undefined;
+    if (node.type === "Literal") return node.value;
+    if (node.type === "Identifier") {
+      if (!scope.has(node.name)) throw new Error(`Unknown name "${node.name}"`);
+      return scope.get(node.name);
+    }
+    if (node.type === "ArrayExpression") return node.elements.map(value);
+    if (node.type === "ObjectExpression") {
+      return Object.fromEntries(node.properties.map(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (property: any) => {
+          if (property.type !== "Property" || property.computed || property.kind !== "init") throw new Error("Only plain object properties are supported");
+          return [property.key.name ?? property.key.value, value(property.value)];
+        },
+      ));
+    }
+    if (node.type === "UnaryExpression" && node.operator === "-" && typeof value(node.argument) === "number") {
+      return -(value(node.argument) as number);
+    }
+    if (node.type === "NewExpression") {
+      const constructorName = node.callee?.name as string;
+      const definition = importedComponents.get(constructorName);
+      const kind = (definition?.kind ?? constructorName) as ComponentKind;
+      if (!kinds.has(kind)) throw new Error(`Unknown component "${constructorName}"`);
+      const component: CircuitComponent = {
+        id: `component-${components.length + 1}`,
+        kind,
+        ...structuredClone(defaults[kind]),
+        ...structuredClone(definition ?? {}),
+      };
+      const options = node.arguments[0] ? value(node.arguments[0]) : undefined;
+      if (options && typeof options === "object" && !Array.isArray(options)) {
+        for (const [key, option] of Object.entries(options)) {
+          if (editable.has(key)) Object.assign(component, { [key]: option });
+        }
+      }
+      components.push(component);
+      return component;
+    }
+    if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
+      const component = value(node.callee.object) as CircuitComponent;
+      const method = node.callee.property.name;
+      if (!component?.id || method !== "pin") throw new Error("Only component.pin(name) method calls are supported");
+      const pin = value(node.arguments[0]);
+      if (typeof pin !== "string") throw new Error("Pin name must be a string");
+      return { componentId: component.id, pin } satisfies PinRef;
+    }
+    if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "connect") {
+      const from = value(node.arguments[0]) as PinRef;
+      const to = value(node.arguments[1]) as PinRef;
+      const options = (node.arguments[2] ? value(node.arguments[2]) : {}) as { color?: string; anchors?: Point[] };
+      if (!from?.componentId || !to?.componentId) throw new Error("connect() requires two pin references");
+      const optionsNode = node.arguments[2];
+      const anchorsProperty = optionsNode?.type === "ObjectExpression"
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ? optionsNode.properties.find((property: any) => (property.key?.name ?? property.key?.value) === "anchors")
+        : undefined;
+      const anchorRange: [number, number] | undefined = anchorsProperty?.value
+        ? [anchorsProperty.value.start, anchorsProperty.value.end]
+        : undefined;
+      wires.push({ from, to, color: options.color ?? "#222222", anchors: options.anchors ?? [], anchorRange });
+      return undefined;
+    }
+    throw new Error(`Unsupported expression: ${node.type}`);
+  };
+
+  for (const statement of program.body) {
+    if (statement.type === "ImportDeclaration") {
+      const libraryName = String(statement.source.value);
+      const definitions = availableLibraries.get(libraryName);
+      if (!definitions) throw new Error(`Component file "${libraryName}" was not found`);
+      for (const specifier of statement.specifiers) {
+        if (specifier.type !== "ImportSpecifier") throw new Error("Use named imports for component files");
+        const importedName = specifier.imported.name ?? specifier.imported.value;
+        const definition = definitions.get(importedName);
+        if (!definition) throw new Error(`"${importedName}" is not exported by "${libraryName}"`);
+        importedComponents.set(specifier.local.name, definition);
+      }
+      continue;
+    }
+    if (statement.type === "VariableDeclaration") {
+      for (const declaration of statement.declarations) {
+        if (declaration.id.type !== "Identifier" || !declaration.init) throw new Error("Invalid variable declaration");
+        const initialValue = value(declaration.init);
+        if (initialValue && typeof initialValue === "object" && "id" in initialValue) {
+          (initialValue as CircuitComponent).variable = declaration.id.name;
+        }
+        scope.set(declaration.id.name, initialValue);
+      }
+      continue;
+    }
+    if (statement.type === "ExpressionStatement") {
+      const expression = statement.expression;
+      if (expression.type === "AssignmentExpression" && expression.operator === "=" && expression.left.type === "MemberExpression") {
+        const target = value(expression.left.object) as CircuitComponent;
+        const property = expression.left.property.type === "Identifier" ? expression.left.property.name : String(value(expression.left.property));
+        if (!target?.id || !editable.has(property)) throw new Error(`Property "${property}" cannot be set`);
+        Object.assign(target, { [property]: value(expression.right) });
+      } else {
+        value(expression);
+      }
+      continue;
+    }
+    throw new Error(`Unsupported statement: ${statement.type}`);
+  }
+  return { components, wires };
+}
+
+export function pinPosition(component: CircuitComponent, pin: string): Point {
+  if (component.kind === "Board") {
+    const located = boardPins(component).find((item) => item.pin === pin) ?? { pin, side: "right" as PinSide, index: 0, count: 1 };
+    const horizontalPosition = component.x + ((located.index + 1) * component.width) / (located.count + 1);
+    const verticalPosition = component.y + ((located.index + 1) * component.height) / (located.count + 1);
+    if (located.side === "top") return [horizontalPosition, component.y];
+    if (located.side === "bottom") return [horizontalPosition, component.y + component.height];
+    if (located.side === "left") return [component.x, verticalPosition];
+    return [component.x + component.width, verticalPosition];
+  }
+  if (component.kind === "LED") return pin === "anode" ? [component.x, component.y + 32] : [component.x + 64, component.y + 32];
+  if (component.kind === "Resistor" || component.kind === "Switch") {
+    return pin === "in" ? [component.x, component.y + component.height / 2] : [component.x + component.width, component.y + component.height / 2];
+  }
+  if (component.kind === "Battery") return pin === "positive" ? [component.x + 20, component.y] : [component.x + 55, component.y];
+  return [component.x + component.width / 2, component.y];
+}
+
+type Axis = "horizontal" | "vertical";
+
+function pinAxis(component: CircuitComponent, pin: string): Axis {
+  if (component.kind === "Board") {
+    const side = boardPins(component).find((item) => item.pin === pin)?.side ?? "right";
+    return side === "top" || side === "bottom" ? "vertical" : "horizontal";
+  }
+  return component.kind === "Battery" || component.kind === "Ground" ? "vertical" : "horizontal";
+}
+
+/**
+ * Converts connection waypoints into a Manhattan path. Anchors remain user
+ * controlled waypoints; any diagonal gap around them receives an automatic elbow.
+ */
+export function orthogonalRoute(
+  from: CircuitComponent,
+  fromPin: string,
+  to: CircuitComponent,
+  toPin: string,
+  anchors: Point[],
+): Point[] {
+  const start = pinPosition(from, fromPin);
+  const end = pinPosition(to, toPin);
+
+  if (!anchors.length) {
+    const startAxis = pinAxis(from, fromPin);
+    const endAxis = pinAxis(to, toPin);
+    if (start[0] === end[0] || start[1] === end[1]) return [start, end];
+    if (startAxis === "horizontal" && endAxis === "horizontal") {
+      const middleX = (start[0] + end[0]) / 2;
+      return simplifyRoute([start, [middleX, start[1]], [middleX, end[1]], end]);
+    }
+    if (startAxis === "vertical" && endAxis === "vertical") {
+      const middleY = (start[1] + end[1]) / 2;
+      return simplifyRoute([start, [start[0], middleY], [end[0], middleY], end]);
+    }
+    const corner: Point = startAxis === "horizontal"
+      ? [end[0], start[1]]
+      : [start[0], end[1]];
+    return simplifyRoute([start, corner, end]);
+  }
+
+  const waypoints = [start, ...anchors, end];
+  const routed: Point[] = [start];
+  for (let index = 0; index < waypoints.length - 1; index++) {
+    const current = waypoints[index];
+    const next = waypoints[index + 1];
+    if (current[0] !== next[0] && current[1] !== next[1]) {
+      let elbow: Point;
+      if (index === 0) {
+        elbow = pinAxis(from, fromPin) === "horizontal"
+          ? [next[0], current[1]]
+          : [current[0], next[1]];
+      } else if (index === waypoints.length - 2) {
+        elbow = pinAxis(to, toPin) === "horizontal"
+          ? [current[0], next[1]]
+          : [next[0], current[1]];
+      } else {
+        elbow = [next[0], current[1]];
+      }
+      routed.push(elbow);
+    }
+    routed.push(next);
+  }
+  return simplifyRoute(routed);
+}
+
+function simplifyRoute(points: Point[]) {
+  return points.filter((point, index, all) => {
+    const previous = all[index - 1];
+    const next = all[index + 1];
+    if (previous && point[0] === previous[0] && point[1] === previous[1]) return false;
+    if (!previous || !next) return true;
+    const horizontallyCollinear = previous[1] === point[1] && point[1] === next[1];
+    const verticallyCollinear = previous[0] === point[0] && point[0] === next[0];
+    return !horizontallyCollinear && !verticallyCollinear;
+  });
+}
+
+export function setComponentPosition(source: string, component: CircuitComponent, x: number, y: number) {
+  if (!component.variable) return source;
+  let updated = setNumericProperty(source, component.variable, "x", Math.round(x));
+  updated = setNumericProperty(updated, component.variable, "y", Math.round(y));
+  return updated;
+}
+
+function setNumericProperty(source: string, variable: string, property: "x" | "y", value: number) {
+  const escaped = variable.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(
+    `(^[\\t ]*${escaped}\\.${property}[\\t ]*=[\\t ]*)-?\\d+(?:\\.\\d+)?`,
+    "m",
+  );
+  if (pattern.test(source)) return source.replace(pattern, `$1${value}`);
+  return `${source.trimEnd()}\n${variable}.${property} = ${value}\n`;
+}
+
+export function setWireAnchor(source: string, wire: Wire, anchorIndex: number, point: Point) {
+  if (!wire.anchorRange) return source;
+  const anchors = wire.anchors.map((anchor, index) => index === anchorIndex
+    ? [Math.round(point[0]), Math.round(point[1])] satisfies Point
+    : anchor);
+  const [start, end] = wire.anchorRange;
+  return `${source.slice(0, start)}${JSON.stringify(anchors)}${source.slice(end)}`;
+}
+
+export function boardPins(component: CircuitComponent) {
+  const pins = component.pins ?? ["5V", "GND", "D9"];
+  const layout: Partial<Record<PinSide, string[]>> = Array.isArray(pins) ? { right: pins } : pins;
+  const sides: PinSide[] = ["top", "right", "bottom", "left"];
+  return sides.flatMap((side) => {
+    const sidePins = layout[side] ?? [];
+    return sidePins.map((pin, index) => ({ pin, side, index, count: sidePins.length }));
+  });
+}
+
+function parseComponentFile(source: string) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const program = parse(source, { ecmaVersion: "latest", sourceType: "module" }) as any;
+  const definitions = new Map<string, Partial<CircuitComponent>>();
+
+  for (const statement of program.body) {
+    if (statement.type !== "ExportNamedDeclaration" || statement.declaration?.type !== "VariableDeclaration") {
+      throw new Error("Component files may only contain exported component definitions");
+    }
+    for (const declaration of statement.declaration.declarations) {
+      const call = declaration.init;
+      if (declaration.id.type !== "Identifier" || call?.type !== "CallExpression" || call.callee?.name !== "defineBoard") {
+        throw new Error("Use: export const Name = defineBoard({ ... })");
+      }
+      const options = literalValue(call.arguments[0]);
+      if (!options || typeof options !== "object" || Array.isArray(options)) throw new Error("defineBoard() requires an options object");
+      definitions.set(declaration.id.name, { kind: "Board", ...(options as Partial<CircuitComponent>) });
+    }
+  }
+  return definitions;
+}
+
+export function validateComponentSource(source: string) {
+  const definitions = parseComponentFile(source);
+  if (!definitions.size) throw new Error("Component file must export at least one board definition");
+  return [...definitions.keys()];
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function literalValue(node: any): unknown {
+  if (!node) return undefined;
+  if (node.type === "Literal") return node.value;
+  if (node.type === "ArrayExpression") return node.elements.map(literalValue);
+  if (node.type === "ObjectExpression") {
+    return Object.fromEntries(node.properties.map(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (property: any) => [property.key.name ?? property.key.value, literalValue(property.value)],
+    ));
+  }
+  if (node.type === "UnaryExpression" && node.operator === "-") return -(literalValue(node.argument) as number);
+  throw new Error(`Unsupported value in component file: ${node.type}`);
+}
