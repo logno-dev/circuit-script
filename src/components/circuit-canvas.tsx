@@ -301,12 +301,112 @@ function ComponentDrawing({
       <text x={c.x + 4} y={c.y + 20} className="pin-label">+</text><text x={c.x + 62} y={c.y + 20} className="pin-label">−</text>
     </g>
   );
+  if (c.kind === "TemperatureSensor") return (
+    <g {...interaction}>
+      {hitbox}
+      <rect x={c.x} y={c.y} width={c.width} height={c.height} rx="7" {...common} />
+      <text x={c.x + c.width / 2} y={c.y - 10} textAnchor="middle" className="component-label">{c.label}</text>
+      <circle cx={c.x + 29} cy={c.y + 34} r="12" fill="none" stroke="#20211f" strokeWidth="2" />
+      <line x1={c.x + 29} y1={c.y + 13} x2={c.x + 29} y2={c.y + 34} stroke="#20211f" strokeWidth="4" strokeLinecap="round" />
+      <path d={`M${c.x + 55} ${c.y + 24}h28m-28 10h20m-20 10h24`} stroke="#20211f" fill="none" />
+      {boardPins(c).map(({ pin, side }) => <BoardPin key={`${side}-${pin}`} component={c} pin={pin} side={side} />)}
+    </g>
+  );
+  if (c.kind === "Relay") return (
+    <g {...interaction}>
+      {hitbox}
+      <rect x={c.x} y={c.y} width={c.width} height={c.height} rx="4" {...common} />
+      <text x={c.x + c.width / 2} y={c.y - 10} textAnchor="middle" className="component-label">{c.label}</text>
+      <path d={`M${c.x + 23} ${c.y + 26}c25 0 25 34 0 34c-18 0-18-34 0-34M${c.x + 66} ${c.y + 44}l31-16M${c.x + 66} ${c.y + 44}h31`} fill="none" stroke="#20211f" strokeWidth="1.7" />
+      {boardPins(c).map(({ pin, side }) => <BoardPin key={`${side}-${pin}`} component={c} pin={pin} side={side} />)}
+    </g>
+  );
+  if (c.kind === "Custom") return (
+    <g {...interaction}>
+      {hitbox}
+      <rect x={c.x} y={c.y} width={c.width} height={c.height} rx="4" {...common} />
+      <text x={c.x + c.width / 2} y={c.y - 10} textAnchor="middle" className="component-label">{c.label}</text>
+      {boardPins(c).map(({ pin, side }) => <BoardPin key={`${side}-${pin}`} component={c} pin={pin} side={side} />)}
+      {c.artwork?.map((item, index) => <BoardArtworkDrawing key={index} board={c} item={item} />)}
+    </g>
+  );
+  if (c.kind === "Transistor") return (
+    <g {...interaction}>
+      {hitbox}
+      <text x={c.x + c.width / 2} y={c.y - 9} textAnchor="middle" className="component-label">{c.label}</text>
+      <circle cx={c.x + 45} cy={c.y + 40} r="24" {...common} />
+      <path d={`M${c.x + 22} ${c.y + 40}h16m0-15v30m0-22l20-15m-20 29l20 15`} fill="none" stroke="#20211f" strokeWidth="2" />
+      <path d={`M${c.x + 53} ${c.y + 56}l7 7l-9 1`} fill="none" stroke="#20211f" />
+      {boardPins(c).map(({ pin, side }) => <BoardPin key={`${side}-${pin}`} component={c} pin={pin} side={side} />)}
+    </g>
+  );
+  if (c.kind === "Diode") return (
+    <g {...interaction}>
+      {hitbox}
+      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">{c.label}</text>
+      <line x1={c.x} y1={c.y + 20} x2={c.x + 27} y2={c.y + 20} stroke="#20211f" strokeWidth="2" />
+      <path d={`M${c.x + 27} ${c.y + 7}l28 13l-28 13zM${c.x + 57} ${c.y + 6}v28`} fill="#fff" stroke="#20211f" strokeWidth="2" />
+      <line x1={c.x + 57} y1={c.y + 20} x2={c.x + 90} y2={c.y + 20} stroke="#20211f" strokeWidth="2" />
+      <Terminal x={c.x} y={c.y + 20} /><Terminal x={c.x + c.width} y={c.y + 20} />
+    </g>
+  );
+  if (c.kind === "Capacitor") return (
+    <g {...interaction}>
+      {hitbox}
+      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">{c.label}</text>
+      <path d={`M${c.x} ${c.y + 25}h31m0-17v34m18-34v34m0-17h31`} fill="none" stroke="#20211f" strokeWidth="2" />
+      <text x={c.x + 23} y={c.y + 12} className="pin-label">+</text>
+      <Terminal x={c.x} y={c.y + 25} /><Terminal x={c.x + c.width} y={c.y + 25} />
+    </g>
+  );
+  if (c.kind === "Motor") return (
+    <g {...interaction}>
+      {hitbox}
+      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">{c.label}</text>
+      <line x1={c.x} y1={c.y + 35} x2={c.x + 12} y2={c.y + 35} stroke="#20211f" strokeWidth="2" />
+      <circle cx={c.x + 40} cy={c.y + 35} r="27" {...common} />
+      <text x={c.x + 40} y={c.y + 41} textAnchor="middle" className="component-label">M</text>
+      <line x1={c.x + 68} y1={c.y + 35} x2={c.x + 80} y2={c.y + 35} stroke="#20211f" strokeWidth="2" />
+      <Terminal x={c.x} y={c.y + 35} /><Terminal x={c.x + c.width} y={c.y + 35} />
+    </g>
+  );
+  if (c.kind === "Buzzer") return (
+    <g {...interaction}>
+      {hitbox}
+      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">{c.label}</text>
+      <path d={`M${c.x + 10} ${c.y + 22}h15l18-14v49L25 ${c.y + 43}H10zM${c.x + 49} ${c.y + 21}q18 11 0 23`} fill="#fff" stroke="#20211f" strokeWidth="2" />
+      <Terminal x={c.x} y={c.y + 32} /><Terminal x={c.x + c.width} y={c.y + 32} />
+    </g>
+  );
+  if (c.kind === "Potentiometer") return (
+    <g {...interaction}>
+      {hitbox}
+      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">{c.label}</text>
+      <path d={`M${c.x} ${c.y + 31}h16l8-11l12 22l12-22l12 22l12-22l9 11h19M${c.x + 55} ${c.y}v16m0 0l-5-7m5 7l6-7`} fill="none" stroke="#20211f" strokeWidth="2" />
+      <Terminal x={c.x} y={c.y + 31} /><Terminal x={c.x + c.width} y={c.y + 31} /><Terminal x={c.x + 55} y={c.y} />
+    </g>
+  );
+  if (c.kind === "Fuse") return (
+    <g {...interaction}>
+      {hitbox}
+      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">{c.label}</text>
+      <line x1={c.x} y1={c.y + 20} x2={c.x + 18} y2={c.y + 20} stroke="#20211f" strokeWidth="2" />
+      <rect x={c.x + 18} y={c.y + 10} width="54" height="20" rx="8" {...common} />
+      <path d={`M${c.x + 22} ${c.y + 20}q12-13 23 0t23 0`} fill="none" stroke="#20211f" />
+      <line x1={c.x + 72} y1={c.y + 20} x2={c.x + 90} y2={c.y + 20} stroke="#20211f" strokeWidth="2" />
+      <Terminal x={c.x} y={c.y + 20} /><Terminal x={c.x + c.width} y={c.y + 20} />
+    </g>
+  );
   return (
     <g {...interaction}>{hitbox}<text x={c.x + 25} y={c.y + 64} textAnchor="middle" className="component-label">{c.label}</text>
       <line x1={c.x + 25} y1={c.y} x2={c.x + 25} y2={c.y + 22} stroke="#20211f" strokeWidth="2" />
       <path d={`M${c.x + 5} ${c.y + 22}h40m-34 8h28m-22 8h16`} fill="none" stroke="#20211f" strokeWidth="2" />
     </g>
   );
+}
+
+function Terminal({ x, y }: { x: number; y: number }) {
+  return <circle cx={x} cy={y} r="4" fill="#fff" stroke="#20211f" strokeWidth="1.5" />;
 }
 
 function BoardPin({ component, pin, side }: { component: CircuitComponent; pin: string; side: PinSide }) {

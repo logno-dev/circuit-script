@@ -2,7 +2,23 @@ import { parse } from "acorn";
 import { parse as parseLoose } from "acorn-loose";
 
 export type Point = [number, number];
-export type ComponentKind = "Board" | "LED" | "Resistor" | "Switch" | "Battery" | "Ground";
+export type ComponentKind =
+  | "Board"
+  | "LED"
+  | "Resistor"
+  | "Switch"
+  | "Battery"
+  | "Ground"
+  | "TemperatureSensor"
+  | "Relay"
+  | "Diode"
+  | "Capacitor"
+  | "Transistor"
+  | "Motor"
+  | "Buzzer"
+  | "Potentiometer"
+  | "Fuse"
+  | "Custom";
 export type PinSide = "top" | "right" | "bottom" | "left";
 export type PinLayout = string[] | Partial<Record<PinSide, string[]>>;
 export type ComponentLibrary = { name: string; source: string };
@@ -58,7 +74,11 @@ export type Wire = {
 export type Circuit = { components: CircuitComponent[]; wires: Wire[] };
 export type DslError = { line: number; message: string };
 
-const kinds = new Set<ComponentKind>(["Board", "LED", "Resistor", "Switch", "Battery", "Ground"]);
+const kinds = new Set<ComponentKind>([
+  "Board", "LED", "Resistor", "Switch", "Battery", "Ground",
+  "TemperatureSensor", "Relay", "Diode", "Capacitor", "Transistor",
+  "Motor", "Buzzer", "Potentiometer", "Fuse", "Custom",
+]);
 const editable = new Set(["label", "x", "y", "width", "height", "rotation", "color", "pins", "artwork"]);
 
 const defaults: Record<ComponentKind, Omit<CircuitComponent, "id" | "kind">> = {
@@ -68,6 +88,28 @@ const defaults: Record<ComponentKind, Omit<CircuitComponent, "id" | "kind">> = {
   Switch: { label: "SWITCH", x: 450, y: 280, width: 90, height: 48, rotation: 0 },
   Battery: { label: "9V", x: 100, y: 360, width: 75, height: 90, rotation: 0 },
   Ground: { label: "GND", x: 550, y: 380, width: 50, height: 50, rotation: 0 },
+  TemperatureSensor: {
+    label: "TEMP SENSOR", x: 460, y: 100, width: 100, height: 75, rotation: 0,
+    pins: { bottom: ["VCC", "DATA", "GND"] },
+  },
+  Relay: {
+    label: "RELAY", x: 430, y: 220, width: 125, height: 86, rotation: 0,
+    pins: { left: ["COIL+", "COIL-"], right: ["COM", "NO", "NC"] },
+  },
+  Diode: { label: "DIODE", x: 430, y: 150, width: 90, height: 40, rotation: 0 },
+  Capacitor: { label: "CAPACITOR", x: 430, y: 150, width: 80, height: 50, rotation: 0 },
+  Transistor: {
+    label: "TRANSISTOR", x: 430, y: 150, width: 85, height: 80, rotation: 0,
+    pins: { left: ["BASE"], right: ["COLLECTOR", "EMITTER"] },
+  },
+  Motor: { label: "MOTOR", x: 430, y: 150, width: 80, height: 70, rotation: 0 },
+  Buzzer: { label: "BUZZER", x: 430, y: 150, width: 75, height: 65, rotation: 0 },
+  Potentiometer: { label: "POT", x: 430, y: 150, width: 110, height: 55, rotation: 0 },
+  Fuse: { label: "FUSE", x: 430, y: 150, width: 90, height: 40, rotation: 0 },
+  Custom: {
+    label: "COMPONENT", x: 430, y: 150, width: 110, height: 80, rotation: 0,
+    pins: { left: ["IN"], right: ["OUT"] },
+  },
 };
 
 // Acorn's AST is deliberately narrowed at runtime; unsupported JavaScript is rejected.
@@ -223,7 +265,7 @@ export function interpretProgressive(source: string, libraries: ComponentLibrary
 }
 
 export function pinPosition(component: CircuitComponent, pin: string): Point {
-  if (component.kind === "Board") {
+  if (component.kind === "Board" || component.kind === "Custom" || (component.pins && !Array.isArray(component.pins))) {
     const located = boardPins(component).find((item) => item.pin === pin) ?? { pin, side: "right" as PinSide, index: 0, count: 1 };
     const horizontalPosition = component.x + ((located.index + 1) * component.width) / (located.count + 1);
     const verticalPosition = component.y + ((located.index + 1) * component.height) / (located.count + 1);
@@ -236,6 +278,16 @@ export function pinPosition(component: CircuitComponent, pin: string): Point {
   if (component.kind === "Resistor" || component.kind === "Switch") {
     return pin === "in" ? [component.x, component.y + component.height / 2] : [component.x + component.width, component.y + component.height / 2];
   }
+  if (component.kind === "Diode") return pin === "anode" ? [component.x, component.y + component.height / 2] : [component.x + component.width, component.y + component.height / 2];
+  if (component.kind === "Capacitor" || component.kind === "Motor" || component.kind === "Buzzer") {
+    return pin === "positive" ? [component.x, component.y + component.height / 2] : [component.x + component.width, component.y + component.height / 2];
+  }
+  if (component.kind === "Potentiometer") {
+    if (pin === "a") return [component.x, component.y + component.height / 2];
+    if (pin === "b") return [component.x + component.width, component.y + component.height / 2];
+    return [component.x + component.width / 2, component.y];
+  }
+  if (component.kind === "Fuse") return pin === "in" ? [component.x, component.y + component.height / 2] : [component.x + component.width, component.y + component.height / 2];
   if (component.kind === "Battery") return pin === "positive" ? [component.x + 20, component.y] : [component.x + 55, component.y];
   return [component.x + component.width / 2, component.y];
 }
@@ -243,7 +295,7 @@ export function pinPosition(component: CircuitComponent, pin: string): Point {
 type Axis = "horizontal" | "vertical";
 
 function pinAxis(component: CircuitComponent, pin: string): Axis {
-  if (component.kind === "Board") {
+  if (component.kind === "Board" || component.kind === "Custom" || (component.pins && !Array.isArray(component.pins))) {
     const side = boardPins(component).find((item) => item.pin === pin)?.side ?? "right";
     return side === "top" || side === "bottom" ? "vertical" : "horizontal";
   }
@@ -446,12 +498,16 @@ function parseComponentFile(source: string) {
     }
     for (const declaration of statement.declaration.declarations) {
       const call = declaration.init;
-      if (declaration.id.type !== "Identifier" || call?.type !== "CallExpression" || call.callee?.name !== "defineBoard") {
-        throw new Error("Use: export const Name = defineBoard({ ... })");
+      const factory = call?.callee?.name;
+      if (declaration.id.type !== "Identifier" || call?.type !== "CallExpression" || (factory !== "defineBoard" && factory !== "defineComponent")) {
+        throw new Error("Use defineBoard({ ... }) or defineComponent({ ... })");
       }
       const options = literalValue(call.arguments[0]);
-      if (!options || typeof options !== "object" || Array.isArray(options)) throw new Error("defineBoard() requires an options object");
-      definitions.set(declaration.id.name, { kind: "Board", ...(options as Partial<CircuitComponent>) });
+      if (!options || typeof options !== "object" || Array.isArray(options)) throw new Error(`${factory}() requires an options object`);
+      definitions.set(declaration.id.name, {
+        kind: factory === "defineBoard" ? "Board" : "Custom",
+        ...(options as Partial<CircuitComponent>),
+      });
     }
   }
   return definitions;
@@ -459,7 +515,7 @@ function parseComponentFile(source: string) {
 
 export function validateComponentSource(source: string) {
   const definitions = parseComponentFile(source);
-  if (!definitions.size) throw new Error("Component file must export at least one board definition");
+  if (!definitions.size) throw new Error("Component file must export at least one component definition");
   return [...definitions.keys()];
 }
 

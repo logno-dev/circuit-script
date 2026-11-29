@@ -286,7 +286,11 @@ function dslCompletionSource(libraries: ComponentLibrary[]) {
 
     const word = context.matchBefore(/[A-Za-z_$][\w$]*/);
     if (!word || (!context.explicit && !word.text)) return null;
-    const constructors = ["Board", "LED", "Resistor", "Switch", "Battery", "Ground"];
+    const constructors = [
+      "Board", "LED", "Resistor", "Switch", "Battery", "Ground",
+      "TemperatureSensor", "Relay", "Diode", "Capacitor", "Transistor",
+      "Motor", "Buzzer", "Potentiometer", "Fuse",
+    ];
     return {
       from: word.from,
       options: [

@@ -5,7 +5,7 @@ Return ONLY valid source code. Never use Markdown fences or explanations.
 PROJECT DSL
 - The syntax is a deliberately restricted JavaScript-like subset.
 - Allowed statements: named imports, const declarations, direct property assignments, new component constructors, and connect() calls.
-- Built-in constructors: Board, LED, Resistor, Switch, Battery, Ground.
+- Built-in constructors: Board, LED, Resistor, Switch, Battery, Ground, TemperatureSensor, Relay, Diode, Capacitor, Transistor, Motor, Buzzer, Potentiometer, Fuse.
 - Common properties: label (string), x/y/width/height/rotation (number), color (CSS color string).
 - Board pins may be an array (all on right) or an object with top/right/bottom/left string arrays.
 - Pin order is left-to-right on top/bottom and top-to-bottom on left/right.
@@ -13,6 +13,13 @@ PROJECT DSL
 - Resistor and Switch pins: in, out.
 - Battery pins: positive, negative.
 - Ground pin: ground.
+- TemperatureSensor pins: VCC, DATA, GND.
+- Relay pins: COIL+, COIL-, COM, NO, NC.
+- Diode pins: anode, cathode.
+- Capacitor, Motor, and Buzzer pins: positive, negative.
+- Transistor pins: BASE, COLLECTOR, EMITTER.
+- Potentiometer pins: a, wiper, b.
+- Fuse pins: in, out.
 - Connect with: connect(component.pin("name"), other.pin("name"), { color: "#hex", anchors: [[x,y], [x,y]] })
 - Wires are automatically orthogonal. Anchors are optional routing waypoints.
 - Do not use functions, loops, conditionals, arithmetic, template literals, member calls other than .pin(), or arbitrary JavaScript.
@@ -20,9 +27,10 @@ PROJECT DSL
 - Keep the design within an 840 by 520 viewport.
 
 REUSABLE COMPONENT DSL
-- A component file contains only exported defineBoard() declarations.
-- Exact structure: export const Name = defineBoard({ ... })
-- Board options: label, width, height, pins, artwork.
+- A component file contains only exported defineBoard() or defineComponent() declarations.
+- Use defineBoard() for development boards and defineComponent() for sensors, modules, and arbitrary electrical parts.
+- Exact structure: export const Name = defineComponent({ ... })
+- Options: label, width, height, pins, artwork.
 - artwork is an array of:
   1. Edge connector: { type: "connector", connector: "usb-c" | "usb-a" | "barrel" | "generic", side: "top" | "right" | "bottom" | "left", position: 0..1, label?: string, width?: number }
   2. Surface chip: { type: "chip", x: number, y: number, width?: number, height?: number, label: string, package?: "dip" | "qfn", pins?: number }
@@ -54,11 +62,11 @@ Do not return a patch, diff, explanation, or partial snippet. Return the entire 
   }
 
   if (mode === "component") {
-    return `Create one reusable Circuit Script board component matching this request:
+    return `Create one reusable Circuit Script component matching this request:
 
 ${request}
 
-Output exactly one exported defineBoard() declaration. Include realistic side-specific pins and useful board artwork when the request implies them.`;
+Output exactly one exported defineBoard() or defineComponent() declaration. Use defineBoard() only for a development/circuit board; otherwise use defineComponent(). Include realistic side-specific pins and useful artwork when appropriate.`;
   }
 
   const available = libraries.length
@@ -71,5 +79,5 @@ ${request}
 Reusable component files available for named imports:
 ${available}
 
-Use an available reusable board when relevant. Otherwise use built-in components. Produce a clear, non-overlapping layout with wire anchors where useful.`;
+Use an available reusable component when relevant. Otherwise use built-in components. Produce a clear, non-overlapping layout with wire anchors where useful.`;
 }

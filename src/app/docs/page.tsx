@@ -58,6 +58,18 @@ const boardDefinition = `export const ArduinoNano = defineBoard({
   ]
 })`;
 
+const customDefinition = `export const WaterproofProbe = defineComponent({
+  label: "WATERPROOF TEMP PROBE",
+  width: 150,
+  height: 72,
+  pins: {
+    left: ["VCC", "DATA", "GND"]
+  },
+  artwork: [
+    { type: "label", x: 22, y: 40, text: "DS18B20" }
+  ]
+})`;
+
 const importExample = `import { ArduinoNano } from "arduino-nano"
 
 const controller = new ArduinoNano()
@@ -82,7 +94,7 @@ export default function DocsPage() {
           <a href="#properties">Properties</a>
           <a href="#board-pins">Board pins</a>
           <a href="#connections">Connections</a>
-          <a href="#reusable-boards">Reusable boards</a>
+          <a href="#reusable-boards">Reusable components</a>
           <a href="#artwork">Board artwork</a>
           <a href="#viewport">Viewport editing</a>
           <a href="#files">Workspace files</a>
@@ -109,6 +121,15 @@ export default function DocsPage() {
                 ["Switch", 'Pins: "in", "out".'],
                 ["Battery", 'Pins: "positive", "negative".'],
                 ["Ground", 'Pin: "ground".'],
+                ["TemperatureSensor", 'Pins: "VCC", "DATA", "GND".'],
+                ["Relay", 'Pins: "COIL+", "COIL-", "COM", "NO", "NC".'],
+                ["Diode", 'Pins: "anode", "cathode".'],
+                ["Capacitor", 'Pins: "positive", "negative".'],
+                ["Transistor", 'Pins: "BASE", "COLLECTOR", "EMITTER".'],
+                ["Motor", 'Pins: "positive", "negative".'],
+                ["Buzzer", 'Pins: "positive", "negative".'],
+                ["Potentiometer", 'Pins: "a", "wiper", "b".'],
+                ["Fuse", 'Pins: "in", "out".'],
               ].map(([name, detail]) => <div key={name}><code>{name}</code><span>{detail}</span></div>)}
             </div>
           </DocSection>
@@ -141,8 +162,12 @@ export default function DocsPage() {
             <p className="docs-small">Anchors are waypoints, not individual elbows. Circuit Script inserts any additional right angles required to reach them.</p>
           </DocSection>
 
-          <DocSection id="reusable-boards" number="05" title="Reusable boards">
-            <p>Create a component file from the Files menu and export one or more board definitions.</p>
+          <DocSection id="reusable-boards" number="05" title="Reusable components">
+            <p>Create a component file from the Files menu. Choose <b>General</b> for sensors, modules, and arbitrary electrical parts, or <b>Board</b> for development boards.</p>
+            <h3>General component</h3>
+            <CodeBlock code={customDefinition} />
+            <p className="docs-small"><code>defineComponent()</code> accepts arbitrary named pins on any side. Instances use the exported name as their constructor.</p>
+            <h3>Development board</h3>
             <CodeBlock code={boardDefinition} />
             <h3>Import into a project</h3>
             <CodeBlock code={importExample} />

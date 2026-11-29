@@ -19,7 +19,8 @@ export async function POST(request: Request) {
   const name = slug(String(body.name ?? ""));
   if (!name) return NextResponse.json({ error: "Enter a component file name." }, { status: 400 });
   const symbol = pascalCase(name);
-  const source = `export const ${symbol} = defineBoard({
+  const template = body.template === "board" ? "board" : "component";
+  const source = template === "board" ? `export const ${symbol} = defineBoard({
   label: "${symbol.toUpperCase()}",
   width: 230,
   height: 180,
@@ -46,6 +47,18 @@ export async function POST(request: Request) {
       label: "MCU",
       package: "qfn"
     }
+  ]
+})
+` : `export const ${symbol} = defineComponent({
+  label: "${symbol.toUpperCase()}",
+  width: 120,
+  height: 80,
+  pins: {
+    left: ["VCC", "INPUT"],
+    right: ["OUTPUT", "GND"]
+  },
+  artwork: [
+    { type: "label", x: 18, y: 44, text: "${symbol.toUpperCase()}" }
   ]
 })
 `;

@@ -9,7 +9,13 @@ import { addWireAnchor, Circuit, interpretProgressive, Point, setComponentPositi
 
 type Diagram = { id: number; title: string; source: string; updated_at: string };
 type ComponentFile = { id: number; name: string; source: string; updated_at: string };
-type CreateDialog = { kind: "project" | "component"; value: string; error: string; busy: boolean };
+type CreateDialog = {
+  kind: "project" | "component";
+  value: string;
+  template: "board" | "component";
+  error: string;
+  busy: boolean;
+};
 type CatalogBoard = { id: string; name: string; provider: string; description: string };
 
 export function EditorShell() {
@@ -81,7 +87,7 @@ export function EditorShell() {
         const componentFile = files.find((file) => file.id === activeFile);
         if (!componentFile) throw new Error("Component file was not found");
         const symbol = componentFile.source.match(/\bexport\s+const\s+([A-Za-z_$][\w$]*)/)?.[1];
-        if (!symbol) throw new Error("Add an exported defineBoard() component to see its preview");
+        if (!symbol) throw new Error("Export a defineBoard() or defineComponent() definition to see its preview");
         const previewSource = `import { ${symbol} } from "${componentFile.name}"
 const preview = new ${symbol}()
 preview.x = 305
@@ -162,11 +168,11 @@ preview.y = 170`;
     updateDiagram({ ...diagram, source: addWireAnchor(diagram.source, wire, anchorIndex, point) });
   }
 
-  async function createComponentFile(requestedName: string) {
+  async function createComponentFile(requestedName: string, template: "board" | "component") {
     const response = await fetch("/api/components", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: requestedName }),
+      body: JSON.stringify({ name: requestedName, template }),
     });
     const result = await response.json();
     if (!response.ok) {
@@ -199,7 +205,7 @@ preview.y = 170`;
 
   function openCreateDialog(kind: CreateDialog["kind"]) {
     setFileMenuOpen(false);
-    setCreateDialog({ kind, value: "", error: "", busy: false });
+    setCreateDialog({ kind, value: "", template: "component", error: "", busy: false });
   }
 
   function submitCreateDialog() {
@@ -211,7 +217,7 @@ preview.y = 170`;
     }
     setCreateDialog({ ...createDialog, busy: true, error: "" });
     if (createDialog.kind === "project") void createProject(value);
-    else void createComponentFile(value);
+    else void createComponentFile(value, createDialog.template);
   }
 
   async function loadAiConnection() {
@@ -607,14 +613,32 @@ preview.y = 170`;
             <p className="create-modal-copy">
               {createDialog.kind === "project"
                 ? "Create a new circuit layout in this workspace."
-                : "Create a reusable board definition shared by your projects."}
+                : "Create a reusable general component or circuit board shared by your projects."}
             </p>
+            {createDialog.kind === "component" && (
+              <div className="ai-target secondary" role="group" aria-label="Component template">
+                <button
+                  type="button"
+                  className={createDialog.template === "component" ? "active" : ""}
+                  onClick={() => setCreateDialog({ ...createDialog, template: "component" })}
+                >
+                  General
+                </button>
+                <button
+                  type="button"
+                  className={createDialog.template === "board" ? "active" : ""}
+                  onClick={() => setCreateDialog({ ...createDialog, template: "board" })}
+                >
+                  Board
+                </button>
+              </div>
+            )}
             <label className="field">
               <span>{createDialog.kind === "project" ? "Project name" : "File name"}</span>
               <input
                 autoFocus
                 value={createDialog.value}
-                placeholder={createDialog.kind === "project" ? "Sensor controller" : "arduino-nano"}
+                placeholder={createDialog.kind === "project" ? "Sensor controller" : createDialog.template === "board" ? "arduino-nano" : "temperature-probe"}
                 onChange={(event) => setCreateDialog({ ...createDialog, value: event.target.value, error: "" })}
                 disabled={createDialog.busy}
               />

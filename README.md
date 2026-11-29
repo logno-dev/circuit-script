@@ -115,10 +115,27 @@ reusable component definitions.
 Wire anchors are shown as small outlined circles. Automatic elbows are not
 stored as anchors; add an anchor in the DSL when a bend needs direct control.
 
-## Reusable boards
+## Reusable components
 
-Use **+ BOARD** in the editor header to create a reusable component file. A
-component file exports a board definition:
+Create a component from the Files menu and choose **General** for sensors,
+modules, relays, and arbitrary parts, or **Board** for development boards.
+General definitions can expose any named, side-specific pins:
+
+```js
+export const WaterproofProbe = defineComponent({
+  label: "WATERPROOF TEMP PROBE",
+  width: 150,
+  height: 72,
+  pins: {
+    left: ["VCC", "DATA", "GND"]
+  },
+  artwork: [
+    { type: "label", x: 22, y: 40, text: "DS18B20" }
+  ]
+})
+```
+
+Boards use `defineBoard()` and support the same pin layout plus board artwork:
 
 ```js
 export const ArduinoNano = defineBoard({
@@ -213,7 +230,7 @@ Simple silkscreen-style labels are also available:
 The editor sidebar separates files into:
 
 - **Projects** — create, open, and delete circuit layouts.
-- **Components** — create, edit, import, and delete reusable board definitions.
+- **Components** — create, edit, import, and delete reusable component or board definitions.
 
 Select a project to make it the active viewer layout. Select a component to edit
 its definition. The `↳` action beside a component inserts its named import into
