@@ -132,6 +132,9 @@ Valid DSL source is formatted automatically with Prettier when the code editor
 loses focus. Use `Shift+Alt+F` (`Shift+Option+F` on macOS) to format immediately.
 Incomplete or invalid source is left untouched.
 
+CodeMirror also validates JavaScript syntax while you type. Syntax problems are
+shown with red underlines and gutter markers; hover a marker for details.
+
 Wire anchors are shown as small outlined circles. Automatic elbows are not
 stored as anchors; add an anchor in the DSL when a bend needs direct control.
 

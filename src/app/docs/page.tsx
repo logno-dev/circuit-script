@@ -226,6 +226,7 @@ export default function DocsPage() {
               <li>Component files show a centered, non-draggable preview.</li>
               <li>Text and viewport edits are synchronized and autosaved.</li>
               <li>Valid source is formatted automatically when the editor loses focus. Press <code>Shift+Alt+F</code> (or <code>Shift+Option+F</code> on macOS) to format immediately.</li>
+              <li>Syntax errors receive red underlines and gutter markers while you type. Hover a marker for a parser explanation.</li>
               <li>Invalid DSL statements are reported and skipped while other valid statements continue rendering.</li>
             </ul>
           </DocSection>

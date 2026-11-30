@@ -5,8 +5,10 @@ import { autocompletion, CompletionContext, CompletionResult, snippetCompletion 
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { Diagnostic, linter, lintGutter } from "@codemirror/lint";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { parse } from "acorn";
 import { format } from "prettier/standalone";
 import babelPlugin from "prettier/plugins/babel";
 import estreePlugin from "prettier/plugins/estree";
@@ -83,6 +85,8 @@ export function CodeEditor({
           highlightActiveLine(),
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           javascript(),
+          lintGutter(),
+          linter(javascriptSyntaxDiagnostics, { delay: 350 }),
           Prec.highest(keymap.of([
             {
               key: "Shift-Alt-f",
@@ -187,10 +191,45 @@ async function formatEditor(
     onStatus?.("formatted");
   } catch (error) {
     console.error("Could not format Circuit Script source", error);
-    const message = error instanceof Error
+    const syntaxError = error as Error & {
+      loc?: { start?: { line?: number; column?: number } };
+    };
+    const lineNumber = syntaxError.loc?.start?.line;
+    const column = syntaxError.loc?.start?.column;
+    if (typeof lineNumber === "number" && typeof column === "number") {
+      const line = editor.state.doc.line(Math.max(1, Math.min(lineNumber, editor.state.doc.lines)));
+      const position = Math.min(line.to, line.from + column);
+      editor.dispatch({
+        selection: { anchor: position },
+        effects: EditorView.scrollIntoView(position, { y: "center" }),
+      });
+    }
+    const rawMessage = error instanceof Error
       ? error.message.split("\n")[0]
       : "Unknown formatter error";
+    const expectedComma = rawMessage.match(/^Unexpected token, expected "," \((\d+):(\d+)\)$/);
+    const message = expectedComma
+      ? `Expected a comma before line ${expectedComma[1]}, column ${expectedComma[2]}; check the previous value`
+      : rawMessage;
     onStatus?.("error", message);
+  }
+}
+
+function javascriptSyntaxDiagnostics(view: EditorView): Diagnostic[] {
+  const source = view.state.doc.toString();
+  try {
+    parse(source, { ecmaVersion: "latest", sourceType: "module" });
+    return [];
+  } catch (error) {
+    const syntaxError = error as SyntaxError & { pos?: number };
+    const position = Math.max(0, Math.min(syntaxError.pos ?? 0, source.length));
+    const from = position === source.length ? Math.max(0, position - 1) : position;
+    const to = Math.min(source.length, Math.max(from + 1, position + 1));
+    const rawMessage = syntaxError.message.replace(/\s*\(\d+:\d+\)\s*$/, "");
+    const message = rawMessage === "Unexpected token"
+      ? "Unexpected token. Check for a missing comma before this point, or an unmatched quote, bracket, or parenthesis."
+      : rawMessage;
+    return [{ from, to, severity: "error", message }];
   }
 }
 

@@ -836,7 +836,7 @@ preview.y = 170`;
                     : formatStatus?.state === "error"
                       ? `Format failed: ${formatStatus.message ?? "unknown error"}`
                       : "Auto-format: on blur"}
-                &nbsp;&nbsp; Shift-Alt-F: format&nbsp;&nbsp; Ctrl-Space: autocomplete&nbsp;&nbsp; JavaScript DSL
+                &nbsp;&nbsp; Hover red markers for errors&nbsp;&nbsp; Shift-Alt-F: format&nbsp;&nbsp; Ctrl-Space: autocomplete
               </span>
             </footer>
           </section>
