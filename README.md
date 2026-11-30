@@ -134,6 +134,7 @@ Incomplete or invalid source is left untouched.
 
 CodeMirror also validates JavaScript syntax while you type. Syntax problems are
 shown with red underlines and gutter markers; hover a marker for details.
+Parentheses, brackets, braces, and quotes are paired automatically.
 
 Wire anchors are shown as small outlined circles. Automatic elbows are not
 stored as anchors; add an anchor in the DSL when a bend needs direct control.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { autocompletion, CompletionContext, CompletionResult, snippetCompletion } from "@codemirror/autocomplete";
+import { autocompletion, closeBrackets, closeBracketsKeymap, CompletionContext, CompletionResult, snippetCompletion } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -85,6 +85,7 @@ export function CodeEditor({
           highlightActiveLine(),
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           javascript(),
+          closeBrackets(),
           lintGutter(),
           linter(javascriptSyntaxDiagnostics, { delay: 350 }),
           Prec.highest(keymap.of([
@@ -103,7 +104,7 @@ export function CodeEditor({
               },
             },
           ])),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
           vimCompartment.current.of(vimMode ? vim() : []),
           completionCompartment.current.of(autocompletion({
             override: [dslCompletionSource(libraries)],

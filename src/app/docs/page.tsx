@@ -227,6 +227,7 @@ export default function DocsPage() {
               <li>Text and viewport edits are synchronized and autosaved.</li>
               <li>Valid source is formatted automatically when the editor loses focus. Press <code>Shift+Alt+F</code> (or <code>Shift+Option+F</code> on macOS) to format immediately.</li>
               <li>Syntax errors receive red underlines and gutter markers while you type. Hover a marker for a parser explanation.</li>
+              <li>Parentheses, brackets, braces, and quotes are paired automatically, with paired deletion and closing-character skip-over.</li>
               <li>Invalid DSL statements are reported and skipped while other valid statements continue rendering.</li>
             </ul>
           </DocSection>
