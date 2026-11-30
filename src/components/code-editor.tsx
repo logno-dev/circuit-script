@@ -5,8 +5,11 @@ import { autocompletion, CompletionContext, CompletionResult, snippetCompletion 
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { format } from "prettier/standalone";
+import babelPlugin from "prettier/plugins/babel";
+import estreePlugin from "prettier/plugins/estree";
 import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
 import { catppuccinLatte, catppuccinMocha } from "@catppuccin/codemirror";
 import { oneDark } from "@codemirror/theme-one-dark";
@@ -41,12 +44,16 @@ export function CodeEditor({
   theme,
   libraries,
   onChange,
+  onFormatStatus,
+  formatRequest = 0,
 }: {
   value: string;
   vimMode: boolean;
   theme: EditorTheme;
   libraries: ComponentLibrary[];
   onChange: (source: string) => void;
+  onFormatStatus?: (status: "formatted" | "unchanged" | "error") => void;
+  formatRequest?: number;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -54,11 +61,13 @@ export function CodeEditor({
   const completionCompartment = useRef(new Compartment());
   const themeCompartment = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
+  const onFormatStatusRef = useRef(onFormatStatus);
   const applyingExternalChange = useRef(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
-  }, [onChange]);
+    onFormatStatusRef.current = onFormatStatus;
+  }, [onChange, onFormatStatus]);
 
   useEffect(() => {
     if (!host.current) return;
@@ -74,18 +83,23 @@ export function CodeEditor({
           highlightActiveLine(),
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           javascript(),
-          keymap.of([
+          Prec.highest(keymap.of([
             {
               key: "Shift-Alt-f",
               run: (target) => {
-                void formatEditor(target);
+                void formatEditor(target, onFormatStatusRef.current);
                 return true;
               },
             },
-            ...defaultKeymap,
-            ...historyKeymap,
-            indentWithTab,
-          ]),
+            {
+              key: "Mod-Shift-f",
+              run: (target) => {
+                void formatEditor(target, onFormatStatusRef.current);
+                return true;
+              },
+            },
+          ])),
+          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           vimCompartment.current.of(vimMode ? vim() : []),
           completionCompartment.current.of(autocompletion({
             override: [dslCompletionSource(libraries)],
@@ -95,7 +109,9 @@ export function CodeEditor({
           EditorView.lineWrapping,
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !applyingExternalChange.current) onChangeRef.current(update.state.doc.toString());
-            if (update.focusChanged && !update.view.hasFocus) void formatEditor(update.view);
+            if (update.focusChanged && !update.view.hasFocus) {
+              void formatEditor(update.view, onFormatStatusRef.current);
+            }
           }),
         ],
       }),
@@ -135,33 +151,43 @@ export function CodeEditor({
     applyingExternalChange.current = false;
   }, [value]);
 
+  useEffect(() => {
+    if (formatRequest > 0 && view.current) {
+      void formatEditor(view.current, onFormatStatusRef.current);
+    }
+  }, [formatRequest]);
+
   return <div className="code-editor" ref={host} />;
 }
 
-async function formatEditor(editor: EditorView) {
+async function formatEditor(
+  editor: EditorView,
+  onStatus?: (status: "formatted" | "unchanged" | "error") => void,
+) {
   const source = editor.state.doc.toString();
   try {
-    const [{ format }, babelPlugin, estreePlugin] = await Promise.all([
-      import("prettier/standalone"),
-      import("prettier/plugins/babel"),
-      import("prettier/plugins/estree"),
-    ]);
     const formatted = await format(source, {
       parser: "babel",
-      plugins: [babelPlugin.default, estreePlugin.default],
+      plugins: [babelPlugin, estreePlugin],
       semi: false,
       printWidth: 100,
       tabWidth: 2,
       trailingComma: "all",
     });
-    if (formatted === source || editor.state.doc.toString() !== source) return;
+    if (editor.state.doc.toString() !== source) return;
+    if (formatted === source) {
+      onStatus?.("unchanged");
+      return;
+    }
     const cursor = Math.min(editor.state.selection.main.head, formatted.length);
     editor.dispatch({
       changes: { from: 0, to: source.length, insert: formatted },
       selection: { anchor: cursor },
     });
-  } catch {
-    // Incomplete DSL is left as typed and can be formatted after it becomes valid.
+    onStatus?.("formatted");
+  } catch (error) {
+    console.error("Could not format Circuit Script source", error);
+    onStatus?.("error");
   }
 }
 

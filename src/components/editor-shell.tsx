@@ -51,6 +51,8 @@ export function EditorShell() {
   const [vimMode, setVimMode] = useState(true);
   const [editorTheme, setEditorTheme] = useState<EditorTheme>("contrast");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "unsaved">("saved");
+  const [formatStatus, setFormatStatus] = useState<"formatted" | "unchanged" | "error" | null>(null);
+  const [formatRequest, setFormatRequest] = useState(0);
   const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const canvasRef = useRef<CircuitCanvasHandle>(null);
   const router = useRouter();
@@ -148,6 +150,11 @@ preview.y = 170`;
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: file.id, source: nextSource }),
     }));
+  }
+
+  function showFormatStatus(status: "formatted" | "unchanged" | "error") {
+    setFormatStatus(status);
+    window.setTimeout(() => setFormatStatus(null), 2500);
   }
 
   function changeEditorTheme(theme: EditorTheme) {
@@ -810,12 +817,16 @@ preview.y = 170`;
                   </optgroup>
                 </select>
                 <button className={vimMode ? "vim-on" : ""} onClick={() => setVimMode(!vimMode)}>VIM {vimMode ? "ON" : "OFF"}</button>
+                <button title="Format source" onClick={() => setFormatRequest((current) => current + 1)}>FMT</button>
                 <button title="Copy source" onClick={() => navigator.clipboard.writeText(activeSource)}>□</button>
                 <button onClick={() => togglePanel("code")} title="Hide code">×</button>
               </div>
             </div>
-            <CodeEditor value={activeSource} vimMode={vimMode} theme={editorTheme} libraries={files} onChange={changeSource} />
-            <footer className="editor-status"><span>{parsed.error ? "● ERROR" : "● READY"}</span><span>Auto-format: on blur&nbsp;&nbsp; Shift-Alt-F: format&nbsp;&nbsp; Ctrl-Space: autocomplete&nbsp;&nbsp; JavaScript DSL</span></footer>
+            <CodeEditor value={activeSource} vimMode={vimMode} theme={editorTheme} libraries={files} onChange={changeSource} onFormatStatus={showFormatStatus} formatRequest={formatRequest} />
+            <footer className="editor-status">
+              <span>{parsed.error ? "● ERROR" : "● READY"}</span>
+              <span>{formatStatus === "formatted" ? "Formatted" : formatStatus === "unchanged" ? "Already formatted" : formatStatus === "error" ? "Format failed: fix syntax errors" : "Auto-format: on blur"}&nbsp;&nbsp; Shift-Alt-F: format&nbsp;&nbsp; Ctrl-Space: autocomplete&nbsp;&nbsp; JavaScript DSL</span>
+            </footer>
           </section>
         )}
       </div>
