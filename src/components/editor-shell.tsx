@@ -51,7 +51,10 @@ export function EditorShell() {
   const [vimMode, setVimMode] = useState(true);
   const [editorTheme, setEditorTheme] = useState<EditorTheme>("contrast");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "unsaved">("saved");
-  const [formatStatus, setFormatStatus] = useState<"formatted" | "unchanged" | "error" | null>(null);
+  const [formatStatus, setFormatStatus] = useState<{
+    state: "formatted" | "unchanged" | "error";
+    message?: string;
+  } | null>(null);
   const [formatRequest, setFormatRequest] = useState(0);
   const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const canvasRef = useRef<CircuitCanvasHandle>(null);
@@ -152,9 +155,9 @@ preview.y = 170`;
     }));
   }
 
-  function showFormatStatus(status: "formatted" | "unchanged" | "error") {
-    setFormatStatus(status);
-    window.setTimeout(() => setFormatStatus(null), 2500);
+  function showFormatStatus(status: "formatted" | "unchanged" | "error", message?: string) {
+    setFormatStatus({ state: status, message });
+    window.setTimeout(() => setFormatStatus(null), status === "error" ? 7000 : 2500);
   }
 
   function changeEditorTheme(theme: EditorTheme) {
@@ -825,7 +828,16 @@ preview.y = 170`;
             <CodeEditor value={activeSource} vimMode={vimMode} theme={editorTheme} libraries={files} onChange={changeSource} onFormatStatus={showFormatStatus} formatRequest={formatRequest} />
             <footer className="editor-status">
               <span>{parsed.error ? "● ERROR" : "● READY"}</span>
-              <span>{formatStatus === "formatted" ? "Formatted" : formatStatus === "unchanged" ? "Already formatted" : formatStatus === "error" ? "Format failed: fix syntax errors" : "Auto-format: on blur"}&nbsp;&nbsp; Shift-Alt-F: format&nbsp;&nbsp; Ctrl-Space: autocomplete&nbsp;&nbsp; JavaScript DSL</span>
+              <span title={formatStatus?.message}>
+                {formatStatus?.state === "formatted"
+                  ? "Formatted"
+                  : formatStatus?.state === "unchanged"
+                    ? "Already formatted"
+                    : formatStatus?.state === "error"
+                      ? `Format failed: ${formatStatus.message ?? "unknown error"}`
+                      : "Auto-format: on blur"}
+                &nbsp;&nbsp; Shift-Alt-F: format&nbsp;&nbsp; Ctrl-Space: autocomplete&nbsp;&nbsp; JavaScript DSL
+              </span>
             </footer>
           </section>
         )}

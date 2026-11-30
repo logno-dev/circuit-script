@@ -52,7 +52,7 @@ export function CodeEditor({
   theme: EditorTheme;
   libraries: ComponentLibrary[];
   onChange: (source: string) => void;
-  onFormatStatus?: (status: "formatted" | "unchanged" | "error") => void;
+  onFormatStatus?: (status: "formatted" | "unchanged" | "error", message?: string) => void;
   formatRequest?: number;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -162,7 +162,7 @@ export function CodeEditor({
 
 async function formatEditor(
   editor: EditorView,
-  onStatus?: (status: "formatted" | "unchanged" | "error") => void,
+  onStatus?: (status: "formatted" | "unchanged" | "error", message?: string) => void,
 ) {
   const source = editor.state.doc.toString();
   try {
@@ -187,7 +187,10 @@ async function formatEditor(
     onStatus?.("formatted");
   } catch (error) {
     console.error("Could not format Circuit Script source", error);
-    onStatus?.("error");
+    const message = error instanceof Error
+      ? error.message.split("\n")[0]
+      : "Unknown formatter error";
+    onStatus?.("error", message);
   }
 }
 
