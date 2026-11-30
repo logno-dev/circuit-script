@@ -7,6 +7,8 @@ PROJECT DSL
 - Allowed statements: named imports, const declarations, direct property assignments, new component constructors, and connect() calls.
 - Built-in constructors: Board, LED, Resistor, Switch, Battery, Ground, TemperatureSensor, Relay, Diode, Capacitor, Transistor, Motor, Buzzer, Potentiometer, Fuse.
 - Common properties: label (string), x/y/width/height/rotation (number), color (CSS color string).
+- Electrical value properties are automatically formatted with symbols: resistance ("4.7k" -> "4.7k Ω"), capacitance ("100n" -> "100 nF"), voltage ("9" -> "9 V").
+- Use resistance on Resistor/Potentiometer, capacitance on Capacitor, and voltage on Battery. Keep label for an optional component name such as "R1".
 - Board pins may be an array (all on right) or an object with top/right/bottom/left string arrays.
 - Pin order is left-to-right on top/bottom and top-to-bottom on left/right.
 - LED pins: anode, cathode.

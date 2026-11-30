@@ -96,6 +96,22 @@ Anchors are waypoints rather than individual corners. If an anchor is diagonal
 from the previous point, the renderer inserts the required right angle
 automatically.
 
+### Electrical values
+
+Use semantic value properties instead of typing unit symbols into labels:
+
+```js
+const resistor = new Resistor()
+resistor.resistance = "4.7k" // renders 4.7k Ω
+resistor.label = "R1"        // renders R1 · 4.7k Ω
+
+const capacitor = new Capacitor({ capacitance: "100n" })
+const battery = new Battery({ voltage: "9" })
+```
+
+Resistance also accepts embedded notation such as `"4k7"`. Capacitance accepts
+common prefixes such as `"100n"` and `"4.7u"`; micro is rendered as `µ`.
+
 ## Viewport editing
 
 The design viewport and DSL source stay synchronized:

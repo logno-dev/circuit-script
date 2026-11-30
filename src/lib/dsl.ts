@@ -58,6 +58,9 @@ export type CircuitComponent = {
   height: number;
   rotation: number;
   color?: string;
+  resistance?: string | number;
+  capacitance?: string | number;
+  voltage?: string | number;
   pins?: PinLayout;
   artwork?: BoardArtwork[];
 };
@@ -79,7 +82,10 @@ const kinds = new Set<ComponentKind>([
   "TemperatureSensor", "Relay", "Diode", "Capacitor", "Transistor",
   "Motor", "Buzzer", "Potentiometer", "Fuse", "Custom",
 ]);
-const editable = new Set(["label", "x", "y", "width", "height", "rotation", "color", "pins", "artwork"]);
+const editable = new Set([
+  "label", "x", "y", "width", "height", "rotation", "color",
+  "resistance", "capacitance", "voltage", "pins", "artwork",
+]);
 
 const defaults: Record<ComponentKind, Omit<CircuitComponent, "id" | "kind">> = {
   Board: { label: "BOARD", x: 100, y: 100, width: 220, height: 180, rotation: 0, pins: ["5V", "GND", "D9"] },
@@ -262,6 +268,45 @@ export function interpret(source: string, libraries: ComponentLibrary[] = []): C
 
 export function interpretProgressive(source: string, libraries: ComponentLibrary[] = []) {
   return runInterpreter(source, libraries, true);
+}
+
+export function formatResistance(value: string | number) {
+  return formatScaledValue(value, "Ω", { r: "", k: "k", m: "M", g: "G", t: "T" }, true);
+}
+
+export function formatCapacitance(value: string | number) {
+  return formatScaledValue(value, "F", { p: "p", n: "n", u: "µ", m: "m", k: "k" }, false, true);
+}
+
+export function formatVoltage(value: string | number) {
+  return formatScaledValue(value, "V", { u: "µ", m: "m", k: "k" }, false, true);
+}
+
+function formatScaledValue(
+  value: string | number,
+  unit: string,
+  prefixes: Record<string, string>,
+  embeddedDecimal = false,
+  prefixWithUnit = false,
+) {
+  if (typeof value === "number") return `${value} ${unit}`;
+  const stripped = value.trim()
+    .replaceAll("µ", "u")
+    .replace(new RegExp(`\\s*(?:${unit}|ohms?|farads?|volts?)\\s*$`, "i"), "")
+    .trim();
+  if (embeddedDecimal) {
+    const embedded = stripped.match(/^(\d+)([rRkKmMgGtT])(\d+)$/);
+    if (embedded) {
+      const prefix = prefixes[embedded[2].toLowerCase()];
+      if (prefix !== undefined) return `${embedded[1]}.${embedded[3]}${prefix} ${unit}`;
+    }
+  }
+  const match = stripped.match(/^(\d+(?:\.\d+)?)\s*([a-zA-Z]?)$/);
+  if (!match) return `${stripped || value} ${unit}`;
+  if (!match[2]) return `${match[1]} ${unit}`;
+  const prefix = prefixes[match[2].toLowerCase()];
+  if (prefix === undefined) return `${stripped} ${unit}`;
+  return prefixWithUnit ? `${match[1]} ${prefix}${unit}` : `${match[1]}${prefix} ${unit}`;
 }
 
 export function pinPosition(component: CircuitComponent, pin: string): Point {

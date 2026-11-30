@@ -7,6 +7,18 @@ led.x = 620
 led.y = 140
 led.color = "#d44a3a"`;
 
+const valueExample = `const resistor = new Resistor()
+resistor.resistance = "4.7k"
+resistor.label = "R1"
+
+const capacitor = new Capacitor({
+  capacitance: "100n"
+})
+
+const supply = new Battery({
+  voltage: "9"
+})`;
+
 const pinExample = `const board = new Board()
 board.label = "CONTROLLER"
 board.x = 100
@@ -140,10 +152,16 @@ export default function DocsPage() {
               ["width, height", "number", "Component dimensions."],
               ["label", "string", "Visible component label."],
               ["color", "string", "CSS color used by supported components."],
+              ["resistance", "string | number", 'Formats resistor/potentiometer values, e.g. "4.7k" → "4.7k Ω".'],
+              ["capacitance", "string | number", 'Formats capacitor values, e.g. "100n" → "100 nF".'],
+              ["voltage", "string | number", 'Formats voltage ratings, e.g. "9" → "9 V".'],
               ["rotation", "number", "Rotation metadata in degrees."],
               ["pins", "array | object", "Board pin names and side placement."],
               ["artwork", "array", "Board illustration primitives."],
             ]} />
+            <h3>Electrical values</h3>
+            <CodeBlock code={valueExample} />
+            <p className="docs-small">Metric prefixes are normalized automatically. Resistance also accepts embedded notation such as <code>&quot;4k7&quot;</code>. A custom <code>label</code> is shown alongside the formatted value, for example <code>R1 · 4.7k Ω</code>.</p>
           </DocSection>
 
           <DocSection id="board-pins" number="03" title="Board pins">

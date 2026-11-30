@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, PointerEvent as ReactPointerEvent, useImperativeHandle, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
-import { BoardArtwork, boardPins, Circuit, CircuitComponent, orthogonalRoute, pinPosition, PinSide, Point, projectPointToWire } from "@/lib/dsl";
+import { BoardArtwork, boardPins, Circuit, CircuitComponent, formatCapacitance, formatResistance, formatVoltage, orthogonalRoute, pinPosition, PinSide, Point, projectPointToWire } from "@/lib/dsl";
 
 type Drag =
   | { type: "component"; id: string; offset: Point }
@@ -326,7 +326,9 @@ function ComponentDrawing({
   if (c.kind === "Resistor") return (
     <g {...interaction}>
       {hitbox}
-      <text x={c.x + c.width / 2} y={c.y - 9} textAnchor="middle" className="component-label">{c.label}</text>
+      <text x={c.x + c.width / 2} y={c.y - 9} textAnchor="middle" className="component-label">
+        {valueCaption(c, c.resistance === undefined ? undefined : formatResistance(c.resistance), ["RESISTOR", "1 kΩ"])}
+      </text>
       <line x1={c.x} y1={c.y + 18} x2={c.x + 18} y2={c.y + 18} stroke="#20211f" strokeWidth="2" />
       <path d={`M${c.x + 18} ${c.y + 18}l8-11 12 22 12-22 12 22 12-22 12 22 8-11h16`} fill="none" stroke="#20211f" strokeWidth="2" />
       <circle cx={c.x} cy={c.y + 18} r="4" fill="#fff" stroke="#20211f" />
@@ -341,7 +343,9 @@ function ComponentDrawing({
     </g>
   );
   if (c.kind === "Battery") return (
-    <g {...interaction}>{hitbox}<text x={c.x + c.width / 2} y={c.y + c.height + 18} textAnchor="middle" className="component-label">{c.label}</text>
+    <g {...interaction}>{hitbox}<text x={c.x + c.width / 2} y={c.y + c.height + 18} textAnchor="middle" className="component-label">
+      {valueCaption(c, c.voltage === undefined ? undefined : formatVoltage(c.voltage), ["BATTERY", "9V"])}
+    </text>
       <line x1={c.x + 20} y1={c.y} x2={c.x + 20} y2={c.y + 28} stroke="#20211f" strokeWidth="2" /><line x1={c.x + 55} y1={c.y} x2={c.x + 55} y2={c.y + 28} stroke="#20211f" strokeWidth="2" />
       <line x1={c.x + 5} y1={c.y + 29} x2={c.x + 35} y2={c.y + 29} stroke="#20211f" strokeWidth="3" /><line x1={c.x + 44} y1={c.y + 29} x2={c.x + 66} y2={c.y + 29} stroke="#20211f" />
       <line x1={c.x + 20} y1={c.y + 29} x2={c.x + 20} y2={c.y + 70} stroke="#20211f" /><line x1={c.x + 55} y1={c.y + 29} x2={c.x + 55} y2={c.y + 70} stroke="#20211f" />
@@ -401,7 +405,9 @@ function ComponentDrawing({
   if (c.kind === "Capacitor") return (
     <g {...interaction}>
       {hitbox}
-      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">{c.label}</text>
+      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">
+        {valueCaption(c, c.capacitance === undefined ? undefined : formatCapacitance(c.capacitance), ["CAPACITOR"])}
+      </text>
       <path d={`M${c.x} ${c.y + 25}h31m0-17v34m18-34v34m0-17h31`} fill="none" stroke="#20211f" strokeWidth="2" />
       <text x={c.x + 23} y={c.y + 12} className="pin-label">+</text>
       <Terminal x={c.x} y={c.y + 25} /><Terminal x={c.x + c.width} y={c.y + 25} />
@@ -429,7 +435,9 @@ function ComponentDrawing({
   if (c.kind === "Potentiometer") return (
     <g {...interaction}>
       {hitbox}
-      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">{c.label}</text>
+      <text x={c.x + c.width / 2} y={c.y - 8} textAnchor="middle" className="component-label">
+        {valueCaption(c, c.resistance === undefined ? undefined : formatResistance(c.resistance), ["POT"])}
+      </text>
       <path d={`M${c.x} ${c.y + 31}h16l8-11l12 22l12-22l12 22l12-22l9 11h19M${c.x + 55} ${c.y}v16m0 0l-5-7m5 7l6-7`} fill="none" stroke="#20211f" strokeWidth="2" />
       <Terminal x={c.x} y={c.y + 31} /><Terminal x={c.x + c.width} y={c.y + 31} /><Terminal x={c.x + 55} y={c.y} />
     </g>
@@ -455,6 +463,11 @@ function ComponentDrawing({
 
 function Terminal({ x, y }: { x: number; y: number }) {
   return <circle cx={x} cy={y} r="4" fill="#fff" stroke="#20211f" strokeWidth="1.5" />;
+}
+
+function valueCaption(component: CircuitComponent, value: string | undefined, genericLabels: string[]) {
+  if (!value) return component.label;
+  return component.label && !genericLabels.includes(component.label) ? `${component.label} · ${value}` : value;
 }
 
 function BoardPin({ component, pin, side }: { component: CircuitComponent; pin: string; side: PinSide }) {
