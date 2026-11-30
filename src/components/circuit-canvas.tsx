@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, PointerEvent as ReactPointerEvent, useImperativeHandle, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
+import { forwardRef, PointerEvent as ReactPointerEvent, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
 import { BoardArtwork, boardPins, Circuit, CircuitComponent, formatCapacitance, formatResistance, formatVoltage, orthogonalRoute, pinPosition, PinSide, Point, projectPointToWire } from "@/lib/dsl";
 
 type Drag =
@@ -29,9 +29,13 @@ export const CircuitCanvas = forwardRef<CircuitCanvasHandle, {
   onMoveAnchor,
   onAddAnchor,
 }, ref) {
-  const byId = new Map(circuit.components.map((component) => [component.id, component]));
+  const byId = useMemo(
+    () => new Map(circuit.components.map((component) => [component.id, component])),
+    [circuit.components],
+  );
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
+  const autoFitted = useRef(false);
   const [view, setView] = useState(DEFAULT_VIEW);
   const [panning, setPanning] = useState(false);
 
@@ -132,7 +136,7 @@ export const CircuitCanvas = forwardRef<CircuitCanvasHandle, {
     zoomAt(Math.exp(event.deltaY * 0.002), canvasPoint(event));
   }
 
-  function fitToView() {
+  const fitToView = useCallback(() => {
     if (!circuit.components.length) {
       setView(DEFAULT_VIEW);
       return;
@@ -172,9 +176,16 @@ export const CircuitCanvas = forwardRef<CircuitCanvasHandle, {
       width,
       height,
     });
-  }
+  }, [byId, circuit.components, circuit.wires]);
 
   useImperativeHandle(ref, () => ({ fitToView }));
+
+  useEffect(() => {
+    if (autoFitted.current || !circuit.components.length) return;
+    autoFitted.current = true;
+    const frame = requestAnimationFrame(fitToView);
+    return () => cancelAnimationFrame(frame);
+  }, [circuit.components.length, fitToView]);
 
   const zoomPercent = Math.round((DEFAULT_VIEW.width / view.width) * 100);
 

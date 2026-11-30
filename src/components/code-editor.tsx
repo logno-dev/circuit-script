@@ -95,11 +95,7 @@ export function CodeEditor({
           EditorView.lineWrapping,
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !applyingExternalChange.current) onChangeRef.current(update.state.doc.toString());
-          }),
-          EditorView.domEventHandlers({
-            blur: (_event, target) => {
-              void formatEditor(target);
-            },
+            if (update.focusChanged && !update.view.hasFocus) void formatEditor(update.view);
           }),
         ],
       }),
