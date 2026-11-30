@@ -9,6 +9,7 @@ import { addWireAnchor, Circuit, interpretProgressive, Point, setComponentPositi
 
 type Diagram = { id: number; title: string; source: string; updated_at: string };
 type ComponentFile = { id: number; name: string; source: string; updated_at: string };
+type WorkspaceUser = { name: string; email: string; editorTheme?: string };
 type CreateDialog = {
   kind: "project" | "component";
   value: string;
@@ -23,7 +24,7 @@ export function EditorShell() {
   const [diagrams, setDiagrams] = useState<Diagram[]>([]);
   const [files, setFiles] = useState<ComponentFile[]>([]);
   const [activeFile, setActiveFile] = useState<"layout" | number>("layout");
-  const [user, setUser] = useState<{ name: string; email: string } | null>(null);
+  const [user, setUser] = useState<WorkspaceUser | null>(null);
   const [loadingError, setLoadingError] = useState("");
   const [showDesign, setShowDesign] = useState(true);
   const [showCode, setShowCode] = useState(true);
@@ -62,7 +63,8 @@ export function EditorShell() {
         const status = await statusResponse.json();
         if (!status.initialized) return void router.replace("/setup");
         if (!status.user) return void router.replace("/login");
-        setUser(status.user);
+         setUser(status.user);
+         if (isEditorTheme(status.user.editorTheme)) setEditorTheme(status.user.editorTheme);
         const [diagramResponse, filesResponse] = await Promise.all([
           fetch("/api/diagram"),
           fetch("/api/components"),
@@ -146,6 +148,15 @@ preview.y = 170`;
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: file.id, source: nextSource }),
     }));
+  }
+
+  function changeEditorTheme(theme: EditorTheme) {
+    setEditorTheme(theme);
+    void fetch("/api/preferences", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ editorTheme: theme }),
+    });
   }
 
   function moveComponent(componentId: string, x: number, y: number) {
@@ -775,7 +786,7 @@ preview.y = 170`;
             <div className="panel-head dark">
               <div><span className="status-dot accent" /><b>{selectedComponentFile ? `COMPONENTS/${selectedComponentFile.name}.JS` : `${diagram.title}/LAYOUT.JS`}</b></div>
               <div className="panel-tools">
-                <select className="editor-theme-select" value={editorTheme} onChange={(event) => setEditorTheme(event.target.value as EditorTheme)} aria-label="Code editor theme">
+                <select className="editor-theme-select" value={editorTheme} onChange={(event) => changeEditorTheme(event.target.value as EditorTheme)} aria-label="Code editor theme">
                   <optgroup label="Circuit Script">
                     <option value="contrast">High Contrast</option>
                     <option value="dark">Dark</option>
@@ -804,7 +815,7 @@ preview.y = 170`;
               </div>
             </div>
             <CodeEditor value={activeSource} vimMode={vimMode} theme={editorTheme} libraries={files} onChange={changeSource} />
-            <footer className="editor-status"><span>{parsed.error ? "● ERROR" : "● READY"}</span><span>Ctrl-Space: autocomplete&nbsp;&nbsp; JavaScript DSL&nbsp;&nbsp; UTF-8&nbsp;&nbsp; LF</span></footer>
+            <footer className="editor-status"><span>{parsed.error ? "● ERROR" : "● READY"}</span><span>Auto-format: on blur&nbsp;&nbsp; Shift-Alt-F: format&nbsp;&nbsp; Ctrl-Space: autocomplete&nbsp;&nbsp; JavaScript DSL</span></footer>
           </section>
         )}
       </div>
@@ -819,6 +830,14 @@ function FileSection({ title, onAdd, children }: { title: string; onAdd: () => v
       {children}
     </section>
   );
+}
+
+function isEditorTheme(value: unknown): value is EditorTheme {
+  return typeof value === "string" && [
+    "contrast", "dark", "light", "github-dark", "github-light", "kanagawa",
+    "catppuccin-mocha", "catppuccin-latte", "one-dark", "dracula",
+    "tokyo-night", "nord", "vscode-dark", "solarized-dark", "solarized-light",
+  ].includes(value);
 }
 
 function DesignIcon() { return <svg viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="12" rx="1" /><path d="M7 3v12" /></svg>; }

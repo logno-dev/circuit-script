@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 const scrypt = promisify(scryptCallback);
 const SESSION_COOKIE = "circuit_session";
 
-export type User = { id: number; name: string; email: string };
+export type User = { id: number; name: string; email: string; editorTheme: string };
 
 export async function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -52,7 +52,7 @@ export async function currentUser(): Promise<User | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const row = db.prepare(`
-    SELECT users.id, users.name, users.email
+    SELECT users.id, users.name, users.email, users.editor_theme AS editorTheme
     FROM sessions JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ? AND sessions.expires_at > ?
   `).get(hashToken(token), new Date().toISOString()) as User | undefined;

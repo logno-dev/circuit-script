@@ -74,7 +74,18 @@ export function CodeEditor({
           highlightActiveLine(),
           syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
           javascript(),
-          keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+          keymap.of([
+            {
+              key: "Shift-Alt-f",
+              run: (target) => {
+                void formatEditor(target);
+                return true;
+              },
+            },
+            ...defaultKeymap,
+            ...historyKeymap,
+            indentWithTab,
+          ]),
           vimCompartment.current.of(vimMode ? vim() : []),
           completionCompartment.current.of(autocompletion({
             override: [dslCompletionSource(libraries)],
@@ -84,6 +95,11 @@ export function CodeEditor({
           EditorView.lineWrapping,
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !applyingExternalChange.current) onChangeRef.current(update.state.doc.toString());
+          }),
+          EditorView.domEventHandlers({
+            blur: (_event, target) => {
+              void formatEditor(target);
+            },
           }),
         ],
       }),
@@ -124,6 +140,33 @@ export function CodeEditor({
   }, [value]);
 
   return <div className="code-editor" ref={host} />;
+}
+
+async function formatEditor(editor: EditorView) {
+  const source = editor.state.doc.toString();
+  try {
+    const [{ format }, babelPlugin, estreePlugin] = await Promise.all([
+      import("prettier/standalone"),
+      import("prettier/plugins/babel"),
+      import("prettier/plugins/estree"),
+    ]);
+    const formatted = await format(source, {
+      parser: "babel",
+      plugins: [babelPlugin.default, estreePlugin.default],
+      semi: false,
+      printWidth: 100,
+      tabWidth: 2,
+      trailingComma: "all",
+    });
+    if (formatted === source || editor.state.doc.toString() !== source) return;
+    const cursor = Math.min(editor.state.selection.main.head, formatted.length);
+    editor.dispatch({
+      changes: { from: 0, to: source.length, insert: formatted },
+      selection: { anchor: cursor },
+    });
+  } catch {
+    // Incomplete DSL is left as typed and can be formatted after it becomes valid.
+  }
 }
 
 function editorTheme(theme: EditorTheme) {

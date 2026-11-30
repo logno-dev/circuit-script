@@ -29,6 +29,7 @@
     "acorn-loose": "^8.5.2",
     "fflate": "^0.8.3",
     "next": "^16.0.4",
+    "prettier": "^3.10.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

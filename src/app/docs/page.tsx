@@ -225,6 +225,7 @@ export default function DocsPage() {
               <li>Drag empty canvas space to pan the viewport.</li>
               <li>Component files show a centered, non-draggable preview.</li>
               <li>Text and viewport edits are synchronized and autosaved.</li>
+              <li>Valid source is formatted automatically when the editor loses focus. Press <code>Shift+Alt+F</code> (or <code>Shift+Option+F</code> on macOS) to format immediately.</li>
               <li>Invalid DSL statements are reported and skipped while other valid statements continue rendering.</li>
             </ul>
           </DocSection>

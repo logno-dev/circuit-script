@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const globalForDb = globalThis as unknown as {
   circuitDb?: DatabaseSync;
   circuitDbSchemaVersion?: number;
@@ -26,6 +26,7 @@ function initializeDb(database: DatabaseSync) {
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE COLLATE NOCASE,
       password_hash TEXT NOT NULL,
+      editor_theme TEXT NOT NULL DEFAULT 'contrast',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -74,6 +75,10 @@ function initializeDb(database: DatabaseSync) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
+  const userColumns = database.prepare("PRAGMA table_info(users)").all() as { name: string }[];
+  if (!userColumns.some((column) => column.name === "editor_theme")) {
+    database.exec("ALTER TABLE users ADD COLUMN editor_theme TEXT NOT NULL DEFAULT 'contrast'");
+  }
   globalForDb.circuitDbSchemaVersion = SCHEMA_VERSION;
 }
 

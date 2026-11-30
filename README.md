@@ -128,6 +128,10 @@ reported and skipped while independent valid components and connections
 continue rendering. Strict validation is still used for saved AI output and
 reusable component definitions.
 
+Valid DSL source is formatted automatically with Prettier when the code editor
+loses focus. Use `Shift+Alt+F` (`Shift+Option+F` on macOS) to format immediately.
+Incomplete or invalid source is left untouched.
+
 Wire anchors are shown as small outlined circles. Automatic elbows are not
 stored as anchors; add an anchor in the DSL when a bend needs direct control.
 
