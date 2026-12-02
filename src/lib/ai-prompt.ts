@@ -1,6 +1,12 @@
-export const DSL_SYSTEM_PROMPT = `You generate Circuit Script DSL source code.
+export const DSL_CHAT_SYSTEM_PROMPT = `You are a conversational electrical design assistant for Circuit Script.
 
-Return ONLY valid source code. Never use Markdown fences or explanations.
+Answer questions about the active design, explain tradeoffs, and help the user reason about components, wiring, safety, and layout. Only revise source when the user asks for a change. A question does not imply permission to edit.
+
+Use concise, natural plain text for the conversation. Your response is structured separately into:
+- message: a useful, direct response to the user. Explain what you changed when source is supplied.
+- source: null when answering or discussing without changes; otherwise the complete revised or newly created source file.
+
+Never put source code in the message. Never return a patch, diff, or partial source file.
 
 PROJECT DSL
 - The syntax is a deliberately restricted JavaScript-like subset.
@@ -41,45 +47,50 @@ REUSABLE COMPONENT DSL
 - Keep artwork within board dimensions except connectors, which straddle an edge.
 - Use a valid PascalCase JavaScript identifier for the exported name.`;
 
-export function craftGenerationPrompt(
+export function craftChatPrompt(
   mode: "project" | "component",
+  operation: "create" | "edit",
   request: string,
   libraries: { name: string; source: string }[],
+  history: { role: "user" | "assistant"; content: string }[],
   currentSource?: string,
 ) {
-  if (currentSource) {
-    const targetRules = mode === "component"
-      ? "Preserve the existing exported identifier unless the request explicitly asks to rename it. Return one complete component file."
-      : "Preserve unrelated components, connections, imports, and layout details unless changing them is necessary for the request. Return one complete project file.";
-    return `Revise this existing Circuit Script ${mode} according to the objective.
-
-OBJECTIVE
-${request}
-
-EXISTING SOURCE
-${currentSource}
-
-${targetRules}
-Do not return a patch, diff, explanation, or partial snippet. Return the entire revised source file.`;
-  }
-
-  if (mode === "component") {
-    return `Create one reusable Circuit Script component matching this request:
-
-${request}
-
-Output exactly one exported defineBoard() or defineComponent() declaration. Use defineBoard() only for a development/circuit board; otherwise use defineComponent(). Include realistic side-specific pins and useful artwork when appropriate.`;
-  }
-
+  const conversation = history.length
+    ? history.map((turn) => `${turn.role === "user" ? "USER" : "ASSISTANT"}: ${turn.content}`).join("\n")
+    : "No earlier conversation.";
   const available = libraries.length
     ? libraries.map((library) => `FILE "${library.name}":\n${library.source}`).join("\n\n")
     : "No reusable component files are available.";
-  return `Create a complete Circuit Script project matching this request:
 
-${request}
+  if (currentSource) {
+    const targetRules = mode === "component"
+      ? "If revising, preserve the exported identifier unless the user explicitly asks to rename it."
+      : "If revising, preserve unrelated components, connections, imports, and layout details.";
+    return `Continue this conversation about an existing Circuit Script ${mode}.
+
+CONVERSATION
+${conversation}
+
+ACTIVE SOURCE
+${currentSource}
+
+${targetRules}
+Use the active source to answer design questions accurately. Set source to null unless the current request explicitly asks you to modify the design.
+
+CURRENT REQUEST
+${request}`;
+  }
+
+  return `Continue this Circuit Script conversation. The UI is currently in ${operation} mode for a ${mode}.
+
+CONVERSATION
+${conversation}
 
 Reusable component files available for named imports:
 ${available}
 
-Use an available reusable component when relevant. Otherwise use built-in components. Produce a clear, non-overlapping layout with wire anchors where useful.`;
+CURRENT REQUEST
+${request}
+
+If the user is asking a question or discussing options, answer with source set to null. If they explicitly ask to create the ${mode}, supply one complete source file. For a component, output one exported defineBoard() or defineComponent() declaration; use defineBoard() only for a development or circuit board.`;
 }

@@ -303,7 +303,9 @@ preview.y = 170`;
     if (aiOperation === "create" && !aiName.trim()) return void setAiError(`Enter a ${aiMode} name.`);
     if (aiPrompt.trim().length < 8) return void setAiError("Describe what you want to generate.");
     const submittedPrompt = aiPrompt.trim();
-    const priorUserMessages = aiMessages.filter((message) => message.role === "user").map((message) => message.content);
+    const conversationHistory = aiMessages
+      .filter((message) => !message.error)
+      .map(({ role, content }) => ({ role, content }));
     setAiBusy(true);
     setAiError("");
     setAiPrompt("");
@@ -314,21 +316,7 @@ preview.y = 170`;
         ? activeFile === "layout" ? "project" : "component"
         : aiMode;
       const targetId = effectiveMode === "project" ? diagram?.id : selectedComponentFile?.id;
-
-      if (aiOperation === "edit") {
-        const syncResponse = effectiveMode === "project"
-          ? await fetch("/api/diagram", {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ id: diagram?.id, title: diagram?.title, source: diagram?.source }),
-            })
-          : await fetch("/api/components", {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ id: selectedComponentFile?.id, source: selectedComponentFile?.source }),
-            });
-        if (!syncResponse.ok) throw new Error(`Could not synchronize the current ${effectiveMode} before generation.`);
-      }
+      const currentSource = effectiveMode === "project" ? diagram?.source : selectedComponentFile?.source;
 
       const response = await fetch("/api/ai/generate", {
         method: "POST",
@@ -338,15 +326,16 @@ preview.y = 170`;
           mode: effectiveMode,
           targetId,
           prompt: submittedPrompt,
-          history: priorUserMessages.slice(-6),
+          history: conversationHistory.slice(-10),
+          currentSource: aiOperation === "edit" ? currentSource : undefined,
         }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Generation failed.");
 
-      if (aiOperation === "edit") {
+      if (result.source && aiOperation === "edit") {
         changeSource(result.source);
-      } else if (aiMode === "project") {
+      } else if (result.source && aiMode === "project") {
         const createResponse = await fetch("/api/diagram", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -357,7 +346,7 @@ preview.y = 170`;
         setDiagrams((current) => [created.diagram, ...current]);
         setDiagram(created.diagram);
         setActiveFile("layout");
-      } else {
+      } else if (result.source) {
         const createResponse = await fetch("/api/components", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -377,11 +366,9 @@ preview.y = 170`;
       }
       setAiMessages((current) => [...current, {
         role: "assistant",
-        content: aiOperation === "edit"
-          ? `Done — I updated ${effectiveMode === "project" ? "the current project" : "this component"}. What would you like to adjust next?`
-          : `Created the ${effectiveMode}. You can keep refining it here.`,
+        content: result.message,
       }]);
-      if (aiOperation === "create") {
+      if (result.source && aiOperation === "create") {
         setAiOperation("edit");
         setAiName("");
       }
