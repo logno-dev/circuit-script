@@ -18,6 +18,7 @@ type CreateDialog = {
   busy: boolean;
 };
 type CatalogBoard = { id: string; name: string; provider: string; description: string };
+type AiMessage = { role: "assistant" | "user"; content: string; error?: boolean };
 
 export function EditorShell() {
   const [diagram, setDiagram] = useState<Diagram | null>(null);
@@ -42,6 +43,9 @@ export function EditorShell() {
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiError, setAiError] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
+  const [aiMessages, setAiMessages] = useState<AiMessage[]>([
+    { role: "assistant", content: "Tell me what you want to build or change. I’ll apply each update to the active file." },
+  ]);
   const [connectionError, setConnectionError] = useState("");
   const [connectionBusy, setConnectionBusy] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -58,6 +62,7 @@ export function EditorShell() {
   const [formatRequest, setFormatRequest] = useState(0);
   const saveTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const canvasRef = useRef<CircuitCanvasHandle>(null);
+  const aiMessagesRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -87,6 +92,12 @@ export function EditorShell() {
       }
     })();
   }, [router]);
+
+  useEffect(() => {
+    if (!aiDialogOpen) return;
+    const messages = aiMessagesRef.current;
+    if (messages) messages.scrollTop = messages.scrollHeight;
+  }, [aiBusy, aiDialogOpen, aiMessages]);
 
   const parsed = useMemo(() => {
     if (!diagram) return { circuit: { components: [], wires: [] } satisfies Circuit, error: "" };
@@ -271,8 +282,6 @@ preview.y = 170`;
     setFileMenuOpen(false);
     setProfileMenuOpen(false);
     setAiError("");
-    setAiName("");
-    setAiPrompt("");
     setAiDialogOpen(true);
     const connected = await loadAiConnection();
     if (!connected) setAiError("Connect an OpenAI API key from your profile menu before generating.");
@@ -293,8 +302,12 @@ preview.y = 170`;
     if (!aiConnected) return void setAiError("Connect an OpenAI API key from your profile menu first.");
     if (aiOperation === "create" && !aiName.trim()) return void setAiError(`Enter a ${aiMode} name.`);
     if (aiPrompt.trim().length < 8) return void setAiError("Describe what you want to generate.");
+    const submittedPrompt = aiPrompt.trim();
+    const priorUserMessages = aiMessages.filter((message) => message.role === "user").map((message) => message.content);
     setAiBusy(true);
     setAiError("");
+    setAiPrompt("");
+    setAiMessages((current) => [...current, { role: "user", content: submittedPrompt }]);
 
     try {
       const effectiveMode: "project" | "component" = aiOperation === "edit"
@@ -324,7 +337,8 @@ preview.y = 170`;
           operation: aiOperation,
           mode: effectiveMode,
           targetId,
-          prompt: aiPrompt,
+          prompt: submittedPrompt,
+          history: priorUserMessages.slice(-6),
         }),
       });
       const result = await response.json();
@@ -361,9 +375,20 @@ preview.y = 170`;
         setFiles((current) => [...current, generatedFile].sort((a, b) => a.name.localeCompare(b.name)));
         setActiveFile(generatedFile.id);
       }
-      setAiDialogOpen(false);
+      setAiMessages((current) => [...current, {
+        role: "assistant",
+        content: aiOperation === "edit"
+          ? `Done — I updated ${effectiveMode === "project" ? "the current project" : "this component"}. What would you like to adjust next?`
+          : `Created the ${effectiveMode}. You can keep refining it here.`,
+      }]);
+      if (aiOperation === "create") {
+        setAiOperation("edit");
+        setAiName("");
+      }
     } catch (error) {
-      setAiError(error instanceof Error ? error.message : "Generation failed.");
+      const message = error instanceof Error ? error.message : "Generation failed.";
+      setAiError(message);
+      setAiMessages((current) => [...current, { role: "assistant", content: message, error: true }]);
     } finally {
       setAiBusy(false);
     }
@@ -548,7 +573,7 @@ preview.y = 170`;
         </div>
         <div className="top-actions">
           <button className={fileMenuOpen ? "active" : ""} onClick={() => { setProfileMenuOpen(false); setFileMenuOpen((open) => !open); }} title="Open file manager"><FilesIcon /><span>Files</span></button>
-          <button onClick={() => void openAiDialog()} title="Generate with OpenAI"><AiIcon /><span>AI</span></button>
+          <button className={aiDialogOpen ? "active" : ""} onClick={() => aiDialogOpen ? setAiDialogOpen(false) : void openAiDialog()} title="Chat with OpenAI"><AiIcon /><span>AI</span></button>
           <a className="top-action-link" href="/docs" target="_blank" rel="noopener noreferrer" title="Open DSL documentation in a new tab"><DocsIcon /><span>Docs</span></a>
           <button className={showCode ? "active" : ""} onClick={() => togglePanel("code")} title="Toggle code panel"><CodeIcon /><span>Code</span></button>
           <button className={showDesign ? "active" : ""} onClick={() => togglePanel("design")} title="Toggle design panel"><DesignIcon /><span>Design</span></button>
@@ -675,65 +700,59 @@ preview.y = 170`;
           </form>
         </div>
       )}
-      {aiDialogOpen && (
-        <div className="modal-scrim" onMouseDown={() => !aiBusy && setAiDialogOpen(false)}>
-          <form
-            className="create-modal ai-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ai-dialog-title"
-            onSubmit={(event) => { event.preventDefault(); void generateWithAi(); }}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <p className="eyebrow">OPENAI GENERATOR</p>
-            <h2 id="ai-dialog-title">{aiOperation === "edit" ? "Edit with AI" : "Generate Circuit Script"}</h2>
-            <p className="create-modal-copy">Describe the objective. The app supplies the DSL reference and validates the complete result before applying it.</p>
-
+      {aiDialogOpen ? (
+        <aside className="ai-chat" role="dialog" aria-label="AI circuit assistant">
+          <header className="ai-chat-head">
+            <div><span className="ai-chat-status" /><div><b>Circuit assistant</b><span>{aiConnected ? aiModel : "Not connected"}</span></div></div>
+            <button onClick={() => setAiDialogOpen(false)} aria-label="Close AI chat">×</button>
+          </header>
+          <div className="ai-chat-options">
             <div className="ai-target" role="group" aria-label="Generation target">
-              <button type="button" className={aiOperation === "edit" ? "active" : ""} onClick={() => setAiOperation("edit")}>Edit current</button>
-              <button type="button" className={aiOperation === "create" ? "active" : ""} onClick={() => setAiOperation("create")}>Create new</button>
+              <button type="button" className={aiOperation === "edit" ? "active" : ""} onClick={() => setAiOperation("edit")} disabled={aiBusy}>Edit current</button>
+              <button type="button" className={aiOperation === "create" ? "active" : ""} onClick={() => setAiOperation("create")} disabled={aiBusy}>Create new</button>
             </div>
-
             {aiOperation === "create" ? (
-              <>
+              <div className="ai-create-options">
                 <div className="ai-target secondary" role="group" aria-label="New file type">
-                  <button type="button" className={aiMode === "project" ? "active" : ""} onClick={() => setAiMode("project")}>Project</button>
-                  <button type="button" className={aiMode === "component" ? "active" : ""} onClick={() => setAiMode("component")}>Component</button>
+                  <button type="button" className={aiMode === "project" ? "active" : ""} onClick={() => setAiMode("project")} disabled={aiBusy}>Project</button>
+                  <button type="button" className={aiMode === "component" ? "active" : ""} onClick={() => setAiMode("component")} disabled={aiBusy}>Component</button>
                 </div>
-                <label className="field">
-                  <span>{aiMode === "project" ? "Project name" : "Component file name"}</span>
-                  <input value={aiName} placeholder={aiMode === "project" ? "Weather station" : "esp32-controller"} onChange={(event) => setAiName(event.target.value)} disabled={aiBusy} />
-                </label>
-              </>
-            ) : (
-              <div className="ai-current-file">
-                <span>EDITING</span>
-                <b>{selectedComponentFile ? `components/${selectedComponentFile.name}.js` : `${diagram.title}/layout.js`}</b>
+                <input value={aiName} aria-label={`${aiMode} name`} placeholder={aiMode === "project" ? "Project name" : "Component name"} onChange={(event) => setAiName(event.target.value)} disabled={aiBusy} />
               </div>
+            ) : (
+              <div className="ai-chat-file"><span>EDITING</span><b>{selectedComponentFile ? `${selectedComponentFile.name}.js` : diagram.title}</b></div>
             )}
-            <label className="field">
-              <span>{aiOperation === "edit" ? "What should change?" : "What should it contain?"}</span>
+          </div>
+          <div className="ai-chat-messages" ref={aiMessagesRef} aria-live="polite">
+            {aiMessages.map((message, index) => (
+              <div key={index} className={`ai-message ${message.role} ${message.error ? "error" : ""}`}>{message.content}</div>
+            ))}
+            {aiBusy && <div className="ai-message assistant working"><i /><i /><i /></div>}
+          </div>
+          <form className="ai-chat-composer" onSubmit={(event) => { event.preventDefault(); void generateWithAi(); }}>
+            {aiError && <span className="ai-chat-error">{aiError}</span>}
+            <div>
               <textarea
                 autoFocus
                 value={aiPrompt}
-                placeholder={aiOperation === "edit"
-                  ? "Add a power indicator LED, move the battery below the controller, and route the ground wire around the other components…"
-                  : aiMode === "project"
-                    ? "An Arduino controls three status LEDs through 220 ohm resistors, powered by a 9V battery…"
-                    : "An ESP32 development board with USB-C on the left, labeled MCU and wireless chips, and realistic pin groups…"}
-                onChange={(event) => setAiPrompt(event.target.value)}
+                rows={2}
+                placeholder={aiOperation === "edit" ? "Ask for another change…" : `Describe the new ${aiMode}…`}
+                onChange={(event) => { setAiPrompt(event.target.value); setAiError(""); }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void generateWithAi();
+                  }
+                }}
                 disabled={aiBusy}
               />
-            </label>
-            {aiError && <p className="form-error">{aiError}</p>}
-            <div className="modal-actions">
-              <button type="button" onClick={() => setAiDialogOpen(false)} disabled={aiBusy}>Cancel</button>
-              <button type="submit" className="confirm" disabled={aiBusy}>
-                {aiBusy ? "Working…" : aiOperation === "edit" ? "Apply AI edit" : `Generate ${aiMode}`}
-              </button>
+              <button type="submit" disabled={aiBusy || !aiPrompt.trim()} aria-label="Send message"><SendIcon /></button>
             </div>
+            <small>Enter to send · Shift+Enter for a new line</small>
           </form>
-        </div>
+        </aside>
+      ) : (
+        <button className="ai-chat-launcher" onClick={() => void openAiDialog()} aria-label="Open AI assistant"><AiIcon /></button>
       )}
       {catalogOpen && (
         <div className="modal-scrim" onMouseDown={() => !catalogBusy && setCatalogOpen(false)}>
@@ -868,5 +887,6 @@ function CodeIcon() { return <svg viewBox="0 0 18 18"><path d="M6.5 4L2 9l4.5 5M
 function FilesIcon() { return <svg viewBox="0 0 18 18"><path d="M2.5 5.5h5l1.5 2h6.5v7h-13zM2.5 5.5v-2h5l1.5 2" /></svg>; }
 function DeleteIcon() { return <svg viewBox="0 0 18 18"><path d="M4.5 5.5h9M7 5.5v-2h4v2M6 7.5v6M9 7.5v6M12 7.5v6M5 5.5l.7 10h6.6l.7-10" /></svg>; }
 function AiIcon() { return <svg viewBox="0 0 18 18"><path d="M9 2.5l1.2 4.3L14.5 8l-4.3 1.2L9 13.5 7.8 9.2 3.5 8l4.3-1.2zM14 12l.5 1.5L16 14l-1.5.5L14 16l-.5-1.5L12 14l1.5-.5z" /></svg>; }
+function SendIcon() { return <svg viewBox="0 0 18 18"><path d="M3 9l12-6-4 12-2-5zM9 10l6-7" /></svg>; }
 function DocsIcon() { return <svg viewBox="0 0 18 18"><path d="M3 3.5h4.5A2.5 2.5 0 0110 6v8.5H5.5A2.5 2.5 0 003 15zM15 3.5h-2.5A2.5 2.5 0 0010 6v8.5h2.5A2.5 2.5 0 0115 15z" /></svg>; }
 function SignOutIcon() { return <svg viewBox="0 0 18 18"><path d="M7 3H3v12h4M11 6l3 3-3 3M6 9h8" /></svg>; }

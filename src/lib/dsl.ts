@@ -338,13 +338,32 @@ export function pinPosition(component: CircuitComponent, pin: string): Point {
 }
 
 type Axis = "horizontal" | "vertical";
+type PinDirection = "top" | "right" | "bottom" | "left";
+
+function pinDirection(component: CircuitComponent, pin: string): PinDirection {
+  if (component.kind === "Board" || component.kind === "Custom" || (component.pins && !Array.isArray(component.pins))) {
+    return boardPins(component).find((item) => item.pin === pin)?.side ?? "right";
+  }
+  if (component.kind === "Battery" || component.kind === "Ground") return "top";
+  if (component.kind === "Potentiometer" && pin === "wiper") return "top";
+  return pin === "in" || pin === "anode" || pin === "positive" || pin === "a" || pin === "BASE"
+    ? "left"
+    : "right";
+}
 
 function pinAxis(component: CircuitComponent, pin: string): Axis {
-  if (component.kind === "Board" || component.kind === "Custom" || (component.pins && !Array.isArray(component.pins))) {
-    const side = boardPins(component).find((item) => item.pin === pin)?.side ?? "right";
-    return side === "top" || side === "bottom" ? "vertical" : "horizontal";
+  const direction = pinDirection(component, pin);
+  return direction === "top" || direction === "bottom" ? "vertical" : "horizontal";
+}
+
+function pinLead(component: CircuitComponent, pin: string, distance = 16): Point {
+  const [x, y] = pinPosition(component, pin);
+  switch (pinDirection(component, pin)) {
+    case "top": return [x, y - distance];
+    case "right": return [x + distance, y];
+    case "bottom": return [x, y + distance];
+    case "left": return [x - distance, y];
   }
-  return component.kind === "Battery" || component.kind === "Ground" ? "vertical" : "horizontal";
 }
 
 /**
@@ -360,27 +379,35 @@ export function orthogonalRoute(
 ): Point[] {
   const start = pinPosition(from, fromPin);
   const end = pinPosition(to, toPin);
+  const startLead = pinLead(from, fromPin);
+  const endLead = pinLead(to, toPin);
 
   if (!anchors.length) {
     const startAxis = pinAxis(from, fromPin);
     const endAxis = pinAxis(to, toPin);
-    if (start[0] === end[0] || start[1] === end[1]) return [start, end];
+    if (startLead[0] === endLead[0] || startLead[1] === endLead[1]) {
+      return simplifyRoute([start, startLead, endLead, end], [1, 2]);
+    }
     if (startAxis === "horizontal" && endAxis === "horizontal") {
-      const middleX = (start[0] + end[0]) / 2;
-      return simplifyRoute([start, [middleX, start[1]], [middleX, end[1]], end]);
+      const middleX = (startLead[0] + endLead[0]) / 2;
+      const points: Point[] = [start, startLead, [middleX, startLead[1]], [middleX, endLead[1]], endLead, end];
+      return simplifyRoute(points, [1, points.length - 2]);
     }
     if (startAxis === "vertical" && endAxis === "vertical") {
-      const middleY = (start[1] + end[1]) / 2;
-      return simplifyRoute([start, [start[0], middleY], [end[0], middleY], end]);
+      const middleY = (startLead[1] + endLead[1]) / 2;
+      const points: Point[] = [start, startLead, [startLead[0], middleY], [endLead[0], middleY], endLead, end];
+      return simplifyRoute(points, [1, points.length - 2]);
     }
     const corner: Point = startAxis === "horizontal"
-      ? [end[0], start[1]]
-      : [start[0], end[1]];
-    return simplifyRoute([start, corner, end]);
+      ? [endLead[0], startLead[1]]
+      : [startLead[0], endLead[1]];
+    const points = [start, startLead, corner, endLead, end];
+    return simplifyRoute(points, [1, points.length - 2]);
   }
 
-  const waypoints = [start, ...anchors, end];
+  const waypoints = [startLead, ...anchors, endLead];
   const routed: Point[] = [start];
+  routed.push(startLead);
   for (let index = 0; index < waypoints.length - 1; index++) {
     const current = waypoints[index];
     const next = waypoints[index + 1];
@@ -401,14 +428,16 @@ export function orthogonalRoute(
     }
     routed.push(next);
   }
-  return simplifyRoute(routed);
+  routed.push(end);
+  return simplifyRoute(routed, [1, routed.length - 2]);
 }
 
-function simplifyRoute(points: Point[]) {
+function simplifyRoute(points: Point[], preserveIndices: number[] = []) {
   return points.filter((point, index, all) => {
     const previous = all[index - 1];
     const next = all[index + 1];
     if (previous && point[0] === previous[0] && point[1] === previous[1]) return false;
+    if (preserveIndices.includes(index)) return true;
     if (!previous || !next) return true;
     const horizontallyCollinear = previous[1] === point[1] && point[1] === next[1];
     const verticallyCollinear = previous[0] === point[0] && point[0] === next[0];

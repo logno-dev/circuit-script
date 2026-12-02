@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, PointerEvent as ReactPointerEvent, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
+import { forwardRef, PointerEvent as ReactPointerEvent, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, WheelEvent as ReactWheelEvent } from "react";
 import { BoardArtwork, boardPins, Circuit, CircuitComponent, formatCapacitance, formatResistance, formatVoltage, orthogonalRoute, pinPosition, PinSide, Point, projectPointToWire } from "@/lib/dsl";
 
 type Drag =
@@ -38,6 +38,10 @@ export const CircuitCanvas = forwardRef<CircuitCanvasHandle, {
   const autoFitted = useRef(false);
   const [view, setView] = useState(DEFAULT_VIEW);
   const [panning, setPanning] = useState(false);
+  const occlusionClipId = `wire-occlusion-${useId().replace(/:/g, "")}`;
+  const solidComponents = circuit.components.filter((component) =>
+    ["Board", "Custom", "TemperatureSensor", "Relay"].includes(component.kind),
+  );
 
   function canvasPoint(event: { clientX: number; clientY: number }): Point {
     const svg = svgRef.current;
@@ -207,6 +211,18 @@ export const CircuitCanvas = forwardRef<CircuitCanvasHandle, {
           <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
             <circle cx="1" cy="1" r="1" fill="#d9d9d4" />
           </pattern>
+          <clipPath id={occlusionClipId}>
+            {solidComponents.map((component) => (
+              <rect
+                key={component.id}
+                x={component.x + 1}
+                y={component.y + 1}
+                width={Math.max(0, component.width - 2)}
+                height={Math.max(0, component.height - 2)}
+                rx="4"
+              />
+            ))}
+          </clipPath>
         </defs>
         <rect
           className="canvas-background"
@@ -281,6 +297,29 @@ export const CircuitCanvas = forwardRef<CircuitCanvasHandle, {
             onPointerDown={interactive ? (event) => beginComponentDrag(event, component) : undefined}
           />
         ))}
+        {solidComponents.length > 0 && (
+          <g className="occluded-wires" clipPath={`url(#${occlusionClipId})`} pointerEvents="none">
+            {circuit.wires.map((wire, index) => {
+              const fromComponent = byId.get(wire.from.componentId);
+              const toComponent = byId.get(wire.to.componentId);
+              if (!fromComponent || !toComponent) return null;
+              const points = orthogonalRoute(fromComponent, wire.from.pin, toComponent, wire.to.pin, wire.anchors);
+              return (
+                <polyline
+                  key={index}
+                  points={points.map((point) => point.join(",")).join(" ")}
+                  fill="none"
+                  stroke={wire.color}
+                  strokeWidth="2"
+                  strokeDasharray="5 5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity=".32"
+                />
+              );
+            })}
+          </g>
+        )}
       </svg>
       <div className="zoom-control">
         <button onClick={() => zoomAt(1.2)} title="Zoom out">−</button>

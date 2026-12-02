@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { mode, operation = "create", targetId, prompt } = await request.json();
+  const { mode, operation = "create", targetId, prompt, history } = await request.json();
   if (mode !== "project" && mode !== "component") {
     return NextResponse.json({ error: "Choose a valid generation target." }, { status: 400 });
   }
@@ -19,6 +19,12 @@ export async function POST(request: Request) {
   if (typeof prompt !== "string" || prompt.trim().length < 8 || prompt.length > 8_000) {
     return NextResponse.json({ error: "Describe what you want to generate." }, { status: 400 });
   }
+  const earlierRequests = Array.isArray(history)
+    ? history.filter((item: unknown): item is string => typeof item === "string").slice(-6)
+    : [];
+  const conversationalRequest = earlierRequests.length
+    ? `Conversation context (earliest to latest):\n${earlierRequests.map((item, index) => `${index + 1}. ${item}`).join("\n")}\n\nCurrent request:\n${prompt.trim()}`
+    : prompt.trim();
 
   const libraries = db.prepare("SELECT name, source FROM component_files WHERE user_id = ? ORDER BY name")
     .all(user.id) as { name: string; source: string }[];
@@ -51,7 +57,7 @@ export async function POST(request: Request) {
     body: JSON.stringify({
       model: credential.model,
       instructions: DSL_SYSTEM_PROMPT,
-      input: craftGenerationPrompt(mode, prompt.trim(), libraries, currentSource),
+      input: craftGenerationPrompt(mode, conversationalRequest, libraries, currentSource),
     }),
   });
 
