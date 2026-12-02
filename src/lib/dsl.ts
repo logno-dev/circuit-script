@@ -184,8 +184,9 @@ function runInterpreter(source: string, libraries: ComponentLibrary[], tolerant:
     if (node.type === "CallExpression" && node.callee.type === "Identifier" && node.callee.name === "connect") {
       const from = value(node.arguments[0]) as PinRef;
       const to = value(node.arguments[1]) as PinRef;
-      const options = (node.arguments[2] ? value(node.arguments[2]) : {}) as { color?: string; anchors?: Point[] };
+      const options = (node.arguments[2] ? value(node.arguments[2]) : {}) as { color?: string; anchors?: unknown };
       if (!from?.componentId || !to?.componentId) throw new Error("connect() requires two pin references");
+      const anchors = validateWireAnchors(options.anchors);
       const optionsNode = node.arguments[2];
       const anchorsProperty = optionsNode?.type === "ObjectExpression"
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -201,7 +202,7 @@ function runInterpreter(source: string, libraries: ComponentLibrary[], tolerant:
         from,
         to,
         color: options.color ?? "#222222",
-        anchors: options.anchors ?? [],
+        anchors,
         anchorRange,
         optionsRange,
         callRange: [node.start, node.end],
@@ -268,6 +269,24 @@ export function interpret(source: string, libraries: ComponentLibrary[] = []): C
 
 export function interpretProgressive(source: string, libraries: ComponentLibrary[] = []) {
   return runInterpreter(source, libraries, true);
+}
+
+function validateWireAnchors(value: unknown): Point[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("Wire anchors must be an array of [x, y] points");
+  return value.map((point) => {
+    if (
+      !Array.isArray(point)
+      || point.length !== 2
+      || typeof point[0] !== "number"
+      || !Number.isFinite(point[0])
+      || typeof point[1] !== "number"
+      || !Number.isFinite(point[1])
+    ) {
+      throw new Error("Each wire anchor must be a complete [x, y] point");
+    }
+    return [point[0], point[1]] satisfies Point;
+  });
 }
 
 export function formatResistance(value: string | number) {
